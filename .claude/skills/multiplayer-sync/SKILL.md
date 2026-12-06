@@ -47,6 +47,15 @@ Ursprüngliche Vorgaben:
 - Zwischen Phasen: Phase, Restzeit, Punkte, Gunst, Bündnisse, Log-Zeilen.
 - Clients interpolieren zwischen Snapshots für flüssige Bewegung.
 
+## Eingaben prüfen (seit 2026-12-06, `server/validate.js`)
+- `cleanPick` / `cleanOrders` übersetzen jede Eingabe streng in ein sauberes Format; alles Unbekannte fliegt raus, ungültige Eingaben → `rejected`.
+- Jeder Spieler entscheidet nur für den eigenen Distrikt und die eigene Figur (Aktion, Wurfmesser/Essen, Super Gun). Höchstens 3 Käufe, Heil-Geschenk einmal. Ziel-Distrikt und Bündnis nur für andere, lebende Distrikte.
+- Gunst, Heilgrenze, aktive Figur prüft danach die Engine (`applyOrders`). `mergeOrders` übersteht zusätzlich auch ungeprüften Müll (zweite Sicherung).
+- Ausgeschiedene Distrikte können keine Befehle geben und nicht verraten.
+- Mehr als 20 Nachrichten pro Sekunde oder ein unbekannter Nachrichtentyp → Client wird getrennt (Colyseus).
+- Fehler in Nachrichten oder Timern werden protokolliert (`onUncaughtException`).
+- Stresstest in `tests/match.test.js`: 4 Clients schicken ein ganzes Match lang Müll, gezielt auch als letzten Nachtbefehl.
+
 ## Verbindungsabbruch
 - Abbruch → Platz wird sofort von einem Bot gespielt (Befehle über `botOrders`).
 - Wiedereinstieg mit gleichem Namen + Raum-Code innerhalb des Matches übernimmt den Platz wieder.

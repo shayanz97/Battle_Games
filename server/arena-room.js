@@ -8,6 +8,7 @@ const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
 const V = require('./views.js');
+const { cleanPick, cleanOrders } = require('./validate.js');
 
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
@@ -16,7 +17,8 @@ const MODES = ['quick', 'classic'];
 // tick = echte Zeit pro stepDay (CFG.dt = 0,1 s Spielzeit), steps = Kampfschritte pro tick (1 = Echtzeit).
 // Tests verkürzen die Zeiten und erhöhen steps (Zeitraffer); die Colyseus-Uhr löst nur etwa 50 ms auf.
 const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
-const ORDER_KEYS = ['target', 'act', 'mentor', 'buy', 'mark', 'allyOffer', 'allyAccept', 'rush'];
+// Höchstens so viele Nachrichten pro Sekunde je Client, sonst wird er getrennt (Schutz gegen Fluten)
+const MAX_MSG_PER_SEC = 20;
 
 const Player = schema({
   name: t.string(),
@@ -81,6 +83,7 @@ function assignSeats(ids, partnerOf, rng) {
 class ArenaRoom extends Room {
   onCreate(options = {}) {
     this.maxClients = MAX_PLAYERS;
+    this.maxMessagesPerSecond = MAX_MSG_PER_SEC;
     this.roomId = newCode();
     this.setState(new ArenaState());
     this.state.code = this.roomId;
@@ -109,19 +112,21 @@ class ArenaRoom extends Room {
     // Auswahl: jeder Spieler wählt eine Karte für seine Figur und ob sie trainiert wird
     this.onMessage('pick', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'auswahl' || !p || !msg || typeof msg.card !== 'string') return;
-      const slots = this.picks[p.district], other = slots[1 - p.fig];
-      if (!this.match.offers[p.district].includes(msg.card) || msg.card === other) return client.send('rejected', { type: 'pick' });
-      slots[p.fig] = msg.card;
-      this.train[p.district][p.fig] = msg.train === true;
+      if (this.state.phase !== 'auswahl' || !p) return;
+      const pick = cleanPick(this.match, p.district, msg), slots = this.picks[p.district];
+      if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
+      slots[p.fig] = pick.card;
+      this.train[p.district][p.fig] = pick.train;
       p.ready = true;
       this.checkReady();
     });
     // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
     this.onMessage('orders', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'nacht' || !p || !msg || typeof msg !== 'object') return;
-      const o = this.orders[client.sessionId] = Object.fromEntries(ORDER_KEYS.filter(k => k in msg).map(k => [k, msg[k]]));
+      if (this.state.phase !== 'nacht' || !p || !this.districtOf(p).alive) return;
+      const o = cleanOrders(this.match, p.district, p.fig, msg);
+      if (!o) return client.send('rejected', { type: 'orders' });
+      this.orders[client.sessionId] = o;
       p.ready = true;
       this.sendLiveNight(client.sessionId, p, o);
       this.checkReady();
@@ -129,10 +134,15 @@ class ArenaRoom extends Room {
     // Tag: Verrat am Bündnispartner
     this.onMessage('betray', client => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'tag' || !p || !this.battle) return;
+      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive) return;
       E.betray(this.match, this.battle, p.district);
     });
   }
+
+  // Fehler in Nachrichten oder Timern: protokollieren, der Raum läuft weiter
+  onUncaughtException(err, method) { console.error(`[Raum ${this.roomId}] Fehler in ${method}:`, err && (err.cause || err)); }
+
+  districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
 
   onAuth(client, options = {}) {
     if (this.state.phase !== 'lobby') throw new ServerError(409, 'Das Match läuft schon.');
@@ -214,8 +224,7 @@ class ArenaRoom extends Room {
   checkReady() {
     const ph = this.state.phase;
     if (ph !== 'auswahl' && ph !== 'nacht') return;
-    const m = this.match, need = [...this.state.players.values()].filter(p => p.connected &&
-      (ph === 'auswahl' || m.districts.find(x => x.d === p.district).alive));
+    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.districtOf(p).alive));
     if (need.length && need.every(p => p.ready)) this.endPhase(ph);
   }
 

@@ -486,7 +486,8 @@ function betray(m, b, d) {
 // Ein Bot-Platz folgt den gemeinsamen Entscheidungen der Menschen und gibt keine Gunst aus.
 // Rückgabe null: kein Mensch hat Befehle gegeben, night() nutzt dann die normalen Bot-Befehle.
 function mergeOrders(m, d, parts) {
-  const x = m.districts.find(y => y.d === d), humans = parts.filter(p => p.o);
+  const x = m.districts.find(y => y.d === d), humans = parts.filter(p => p.o && typeof p.o === 'object');
+  const list = v => (Array.isArray(v) ? v : []);
   if (!x || !humans.length) return null;
   const agree = k => { const v = humans.map(p => p.o[k]); return v.every(y => y === v[0]) ? v[0] : undefined; };
   const own = (p, i) => i === p.fig;
@@ -495,15 +496,16 @@ function mergeOrders(m, d, parts) {
   const o = { target, act: {}, mentor: false, buy: [], mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
-    if (p.o) { const a = p.o.act && p.o.act[p.fig]; if (a === 'skill' || a === 'rest' || a === 'partner') o.act[p.fig] = a; }
+    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner') o.act[p.fig] = a; }
     else o.act[p.fig] = HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
   });
   if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
-  humans.forEach(p => (p.o.buy || []).forEach(b => {
+  humans.forEach(p => list(p.o.buy).forEach(b => {
+    if (!b || typeof b !== 'object') return;
     if (b.k === 'heal' && target >= 0 && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
     else if ((b.k === 'weapon' || b.k === 'food') && own(p, b.i)) o.buy.push({ k: b.k, i: b.i });
   }));
-  const rush = humans.flatMap(p => (p.o.rush || []).filter(i => own(p, i)));
+  const rush = humans.flatMap(p => list(p.o.rush).filter(i => own(p, i)));
   if (rush.length) o.rush = rush;
   return o;
 }

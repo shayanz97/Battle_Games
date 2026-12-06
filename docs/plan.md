@@ -21,7 +21,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 | # | Schritt | Fertig, wenn … |
 |---|---|---|
 | 2.1 | ✅ Snapshots (100 ms) + Phasen-Daten an Clients | Client erhält kompakte Daten, nie das ganze `m` |
-| 2.2 | Eingaben prüfen (falsche Figur, zu viel Gunst → ignorieren) | Test mit ungültigen Eingaben grün |
+| 2.2 | ✅ Eingaben prüfen (falsche Figur, zu viel Gunst → ignorieren) | Test mit ungültigen Eingaben grün |
 | 2.3 | Verbindungsabbruch → Bot übernimmt; Wiedereinstieg mit Name + Code | Test „trennt im Tag, kommt in der Nacht zurück“ grün |
 | 2.4 | Browser-Client: Lobby, Auswahl, Nacht-Befehle, Tag-Anzeige mit Interpolation | 2 Browser spielen ein Match zusammen |
 | 2.5 | Einstieg Match 1 (Skill `onboarding-ladder`, Schritt 1) | Erstes Match nur Auswahl + Aufstellung + Kampf |

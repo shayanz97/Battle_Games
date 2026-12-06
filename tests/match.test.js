@@ -189,3 +189,86 @@ test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündni
   assert.strictEqual(rooms[1].log.ally.length, 0);
   await leaveAll(rooms);
 });
+
+// ---------- Schritt 2.2: Eingaben prüfen ----------
+const JUNK = [undefined, null, 0, -1, 1.5, 99, '', 'x', 'erz', true, [], [1, 2], {}, { card: 'e1' }, { k: 'weapon', i: 0 },
+  { target: 'a', act: 'x', buy: 'abc', rush: 5 }, { target: 1, act: { 0: 'rest', 1: 'rest' }, buy: [null, { k: 'heal' }], mark: {}, allyOffer: 7 }];
+const TYPES = ['pick', 'orders', 'betray', 'partner', 'mode', 'start'];
+
+test('Stresstest: 4 Spieler schicken ein ganzes Match lang Müll, das Match endet trotzdem sauber', async t => {
+  const errors = [], origError = console.error;
+  console.error = (...a) => { errors.push(a.join(' ')); };
+  Object.assign(TIMING, { auswahl: 400, nacht: 600 }); // lang genug, dass Müll in jeder Auswahl und Nacht ankommt
+  t.after(() => { console.error = origError; Object.assign(TIMING, { auswahl: 40, nacht: 40 }); });
+  const rooms = await roomWith(4, 'classic');
+  rooms[0].send('start');
+  let n = 0;
+  const rng = E.makeRng(123);
+  const spam = setInterval(() => {
+    for (const r of rooms) if (r.connection.isOpen) { r.send(rng.pick(TYPES), rng.pick(JUNK)); n++; }
+  }, 100); // 10 Nachrichten pro Sekunde je Client, unter dem Limit
+  // Zusätzlich gezielt: in jeder Nacht ist die letzte Eingabe jedes Spielers ein anderer Müll-Befehl
+  let k = 0, nights = 0, last = '';
+  const aimed = setInterval(() => {
+    const ph = rooms[0].state.phase;
+    if (ph === 'nacht' && last !== 'nacht') {
+      nights++;
+      setTimeout(() => { for (const r of rooms) if (r.connection.isOpen) r.send('orders', JUNK[k++ % JUNK.length]); }, 150);
+    }
+    last = ph;
+  }, 20);
+  try { await untilEnd(rooms[0], 60000); } finally { clearInterval(spam); clearInterval(aimed); }
+  assert.ok(k >= JUNK.length, `jeder Müll-Wert mindestens einmal als Nachtbefehl (${k} gesendet, ${nights} Nächte)`);
+  const m = matchMaker.getLocalRoomById(rooms[0].roomId).match;
+  assert.ok(m.ended && m.winner, 'Match hat einen Sieger');
+  assert.ok(n > 50, `${n} Müll-Nachrichten geschickt`);
+  assert.deepStrictEqual(errors, [], 'keine Fehler im Server');
+  assert.ok(rooms.every(r => r.connection.isOpen), 'niemand wurde wegen Müll getrennt');
+  await leaveAll(rooms);
+});
+
+test('Nachrichtenflut: wer mehr als 20 Nachrichten pro Sekunde schickt, wird getrennt', async () => {
+  const rooms = await roomWith(2, 'quick');
+  let left = false;
+  rooms[1].onLeave(() => { left = true; });
+  for (let i = 0; i < 60; i++) rooms[1].send('partner', '');
+  await wait(400);
+  assert.ok(left, 'Flut-Client getrennt');
+  assert.ok(rooms[0].connection.isOpen, 'die anderen bleiben');
+  await leaveAll(rooms);
+});
+
+test('unbekannter Nachrichtentyp: Client wird getrennt', async () => {
+  const rooms = await roomWith(2, 'quick');
+  let left = false;
+  rooms[1].onLeave(() => { left = true; });
+  rooms[1].send('cheat', { gunst: 999 });
+  await wait(300);
+  assert.ok(left);
+  assert.ok(rooms[0].connection.isOpen);
+  await leaveAll(rooms);
+});
+
+test('zu viel Gunst ausgeben: beide Partner kaufen ein Wurfmesser, Gunst reicht nur für eins', async t => {
+  const rooms = await roomWith(2, 'classic');
+  const ids = rooms.map(r => r.sessionId);
+  rooms[0].send('partner', ids[1]); rooms[1].send('partner', ids[0]);
+  await wait();
+  Object.assign(TIMING, { nacht: 5000 });
+  t.after(() => Object.assign(TIMING, { nacht: 40 }));
+  rooms[0].send('start');
+  const t0 = Date.now();
+  while (rooms[0].state.phase !== 'nacht') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
+  const room = matchMaker.getLocalRoomById(rooms[0].roomId), d = rooms[0].state.players.get(ids[0]).district;
+  const x = room.match.districts.find(y => y.d === d);
+  x.gunst = 7; x.hunger = false;
+  const figs = x.figs.map(f => f.state);
+  for (const r of rooms) {
+    const fig = r.state.players.get(r.sessionId).fig;
+    r.send('orders', { target: -1, act: { [fig]: 'skill' }, buy: [{ k: 'weapon', i: fig }, { k: 'weapon', i: 1 - fig }] });
+  }
+  while (rooms[0].state.phase === 'nacht') await wait(10);
+  const active = figs.filter(s => s === 'aktiv').length;
+  assert.strictEqual(x.gunst, active ? 1 : 7, '6 Gunst für ein Wurfmesser, nicht mehr');
+  await leaveAll(rooms);
+});
