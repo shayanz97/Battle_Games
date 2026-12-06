@@ -11,12 +11,12 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 ## Stand Server (seit 2026-12-06)
 - `server/arena-room.js`: Raum `arena`, Code = `roomId` (4 Ziffern), Beitritt mit `client.joinById(code, { name })`, Erstellen mit `client.create('arena', { name, mode })`.
 - Lobby-Zustand per Colyseus-Schema: `code`, `phase`, `mode`, `players` (Name, Host, verbunden, Distrikt, Platz).
-- Nachrichten an den Server: `mode` (nur Host, in der Lobby), `start` (nur Host). Server schickt `started`.
-- Plätze beim Start: zufällig, erst ein Platz pro Distrikt, dann die zweiten Plätze (bei bis zu 4 Spielern hat jeder einen eigenen Distrikt).
+- Nachrichten an den Server: `partner` (sessionId des Wunschpartners oder `''`), `mode` (nur Host, in der Lobby), `start` (nur Host). Server schickt `started`.
+- Plätze beim Start (`assignSeats`): Gegenseitig gewählte Partner teilen sich einen Distrikt, alle anderen spielen allein; reichen die 4 Distrikte nicht, werden Spieler ohne Partner zufällig zu zweit zusammengelegt. Distrikte werden zufällig zugeteilt.
 - Start: `npm start` (Port `PORT`, Standard 2567, nur 127.0.0.1). Tests: `npm test`.
 
 ## Raum-Ablauf
-1. **Lobby**: Raum mit 4-stelligem Code. Spieler wählen Namen, Plätze werden Distrikten zugeteilt (zufällig, 2 Plätze pro Distrikt). Host startet; leere Plätze = Bots.
+1. **Lobby**: Raum mit 4-stelligem Code. Spieler wählen Namen und optional einen Partner. Host startet, dann werden Teams und Einzelspieler zufällig auf Distrikte verteilt; leere Plätze = Bots.
 2. **Auswahl** (30 s): Server ruft `newMatch({ seed, mode })` auf und schickt jedem Distrikt seine 4 Angebote (`m.offers[d]`). Im Mehrspieler wählt jeder der 2 Spieler eines Distrikts **eine** Figur. Zeit abgelaufen → `botPick`.
 3. **Nacht** (30 s): Eingaben sammeln, dann `night(m, ordersBy)`.
 4. **Morgen**: `morning(m)`, Ergebnis senden.

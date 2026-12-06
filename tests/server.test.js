@@ -97,12 +97,55 @@ test('nach dem Start kann niemand mehr beitreten', async () => {
   await leaveAll(rooms);
 });
 
-test('assignSeats verteilt erst einen Platz pro Distrikt, dann die zweiten', () => {
+test('assignSeats: ohne Partnerwahl erst ein Distrikt pro Spieler, kein Platz doppelt', () => {
   for (let n = 1; n <= 8; n++) {
-    const ids = Array.from({ length: n }, (_, i) => 'p' + i), s = Object.values(assignSeats(ids, E.makeRng(n)));
+    const ids = Array.from({ length: n }, (_, i) => 'p' + i), s = Object.values(assignSeats(ids, {}, E.makeRng(n)));
     assert.strictEqual(new Set(s.map(x => x.district + x.fig)).size, n, 'kein Platz doppelt');
     assert.strictEqual(new Set(s.map(x => x.district)).size, Math.min(n, 4));
   }
+});
+
+test('assignSeats: gegenseitige Partner teilen sich einen Distrikt, einseitige Wahl zählt nicht', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const s = assignSeats(ids, { a: 'b', b: 'a', c: 'd', e: 'a' }, E.makeRng(seed));
+    assert.strictEqual(s.a.district, s.b.district);
+    assert.deepStrictEqual([s.a.fig, s.b.fig].sort(), [0, 1]);
+    assert.strictEqual(new Set(Object.values(s).map(x => x.district + x.fig)).size, 6, 'kein Platz doppelt');
+    for (const d of E.D) assert.ok(Object.values(s).filter(x => x.district === d).length <= 2);
+    assert.notStrictEqual(s.e.district, s.a.district, 'e wollte a, a hat b gewählt');
+  }
+});
+
+test('assignSeats: 4 Teams belegen alle 8 Plätze', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const s = assignSeats(ids, { a: 'b', b: 'a', c: 'd', d: 'c', e: 'f', f: 'e', g: 'h', h: 'g' }, E.makeRng(9));
+  for (const [x, y] of [['a', 'b'], ['c', 'd'], ['e', 'f'], ['g', 'h']]) assert.strictEqual(s[x].district, s[y].district);
+  assert.strictEqual(new Set(Object.values(s).map(x => x.district)).size, 4);
+});
+
+test('Partnerwahl im Raum: gegenseitig gewählt → gleicher Distrikt', async () => {
+  const rooms = await roomWith(4);
+  const ids = rooms.map(r => r.sessionId);
+  rooms[0].send('partner', ids[2]); rooms[2].send('partner', ids[0]);
+  rooms[1].send('partner', ids[1]); rooms[3].send('partner', 'gibtsnicht'); // ungültig: sich selbst, unbekannt
+  await wait();
+  const pl = id => rooms[0].state.players.get(id);
+  assert.strictEqual(pl(ids[0]).partner, ids[2]);
+  assert.strictEqual(pl(ids[1]).partner, '');
+  assert.strictEqual(pl(ids[3]).partner, '');
+  rooms[0].send('start'); await wait(300);
+  assert.strictEqual(pl(ids[0]).district, pl(ids[2]).district);
+  assert.notStrictEqual(pl(ids[1]).district, pl(ids[0]).district);
+  await leaveAll(rooms);
+});
+
+test('verlässt der Wunschpartner die Lobby, wird die Wahl gelöscht', async () => {
+  const rooms = await roomWith(3);
+  rooms[0].send('partner', rooms[1].sessionId); await wait();
+  await rooms[1].leave(); await wait();
+  assert.strictEqual(rooms[0].state.players.get(rooms[0].sessionId).partner, '');
+  await leaveAll([rooms[0], rooms[2]]);
 });
 
 test('cleanName', () => {

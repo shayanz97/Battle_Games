@@ -9,4 +9,5 @@
 | 2026-12-06 | Grafik: Low-Poly-3D mit three.js | Jasons Wahl |
 | offen | Beta-Domain | Jason entscheidet |
 | 2026-12-06 | Zwei Spieler pro Distrikt müssen sich bei gemeinsamen Entscheidungen einig sein (Heilziel, Ziel-Distrikt, Bündnis). Uneinig: keine Heilung, bisheriges Ziel bleibt, kein Bündnis. Jeder steuert nur die eigene Figur; ein Bot auf dem Partnerplatz folgt dem Menschen und gibt keine Gunst aus | Jasons Wahl statt „letzte Eingabe gewinnt“ |
+| 2026-12-06 | Partnerwahl in der Lobby: Wer sich gegenseitig wählt, spielt zusammen in einem Distrikt. Der Distrikt wird zufällig zugeteilt. Spieler ohne Partner spielen allein; reichen die 4 Distrikte nicht, werden sie zufällig zu zweit zusammengelegt | Jasons Wahl: Freunde sollen zusammen spielen können |
 | 2026-12-06 | Sichtbare Namen: Airdrop, Super Gun, Wurfmesser, Gongschlag; interne Engine-Namen bleiben | Rechtliche Vorsicht, Prototyp soll nicht brechen |
