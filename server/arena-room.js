@@ -3,7 +3,9 @@
 // Phasen in der Reihenfolge der Engine (Schritt 1.6):
 //   auswahl → tag → bilanz → nacht → morgen → tag → … → ende
 // Nachrichten an Clients (Schritt 2.1, siehe views.js): board bei jedem Phasenwechsel, day + snap im Kampf.
-// Wiedereinstieg folgt in Schritt 2.3.
+// Verbindungsabbruch (Schritt 2.3): Platz spielt sofort ein Bot. Zurück auf zwei Wegen:
+//   1. automatisch: die SDK verbindet sich nach einem Wackler selbst neu (RECONNECT_SEC lang)
+//   2. per Name + Raum-Code: wer im laufenden Match mit dem Namen eines getrennten Spielers beitritt, übernimmt seinen Platz
 const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
@@ -19,6 +21,8 @@ const MODES = ['quick', 'classic'];
 const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
 // Höchstens so viele Nachrichten pro Sekunde je Client, sonst wird er getrennt (Schutz gegen Fluten)
 const MAX_MSG_PER_SEC = 20;
+// So lange darf sich ein Client nach einem Abbruch automatisch neu verbinden (Sekunden)
+const RECONNECT_SEC = 30;
 
 const Player = schema({
   name: t.string(),
@@ -93,6 +97,7 @@ class ArenaRoom extends Room {
     this.state.deadline = 0;
     this.state.winner = '';
     this.match = null;
+    this.pending = {}; // offene automatische Rückkehr je sessionId
     this.phaseLog = ['lobby'];
 
     this.onMessage('mode', (client, mode) => {
@@ -145,15 +150,21 @@ class ArenaRoom extends Room {
   districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
 
   onAuth(client, options = {}) {
-    if (this.state.phase !== 'lobby') throw new ServerError(409, 'Das Match läuft schon.');
     const name = cleanName(options.name);
     if (!name) throw new ServerError(400, `Bitte einen Namen mit 1 bis ${NAME_MAX} Zeichen angeben.`);
-    for (const p of this.state.players.values())
-      if (p.name.toLowerCase() === name.toLowerCase()) throw new ServerError(409, 'Der Name ist in diesem Raum schon vergeben.');
-    return { name };
+    const same = [...this.state.players.entries()].find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
+    if (this.state.phase === 'lobby') {
+      if (same) throw new ServerError(409, 'Der Name ist in diesem Raum schon vergeben.');
+      return { name };
+    }
+    // Laufendes Match: nur Wiedereinstieg auf den Platz eines getrennten Spielers mit genau diesem Namen
+    if (!same) throw new ServerError(409, 'Das Match läuft schon. Wiedereinstieg nur mit deinem Namen aus diesem Match.');
+    if (same[1].connected) throw new ServerError(409, 'Dieser Spieler ist noch verbunden.');
+    return { name, rejoin: same[0] };
   }
 
   onJoin(client, options, auth) {
+    if (auth.rejoin) return this.rejoin(client, auth.rejoin);
     const p = new Player();
     p.name = auth.name;
     p.host = this.state.players.size === 0;
@@ -165,7 +176,42 @@ class ArenaRoom extends Room {
     this.state.players.set(client.sessionId, p);
   }
 
+  // Verbindung ohne Abmeldung verloren: Bot übernimmt sofort, automatische Rückkehr erlaubt
+  onDrop(client) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    p.connected = false;
+    this.checkReady();
+    const wait = this.allowReconnection(client, RECONNECT_SEC);
+    this.pending[client.sessionId] = wait;
+    if (wait && wait.catch) wait.catch(() => {});
+  }
+  onReconnect(client) {
+    delete this.pending[client.sessionId];
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    p.connected = true;
+    this.resync(client);
+  }
+  // Wiedereinstieg per Name: Platz (Distrikt, Figur, Host) auf die neue Verbindung umziehen
+  rejoin(client, oldId) {
+    const old = this.state.players.get(oldId), sid = client.sessionId;
+    const wait = this.pending[oldId];
+    delete this.pending[oldId];
+    if (wait && wait.reject) wait.reject(); // alte automatische Rückkehr abbrechen
+    const p = new Player();
+    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready']) p[k] = old[k];
+    p.connected = true;
+    this.state.players.delete(oldId);
+    this.state.players.set(sid, p);
+    const seat = this.seatOf[p.district];
+    if (seat) seat[p.fig] = sid;
+    if (this.orders && this.orders[oldId]) { this.orders[sid] = this.orders[oldId]; delete this.orders[oldId]; }
+    this.resync(client);
+  }
+
   onLeave(client) {
+    delete this.pending[client.sessionId];
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
     if (this.state.phase === 'lobby') {
@@ -173,7 +219,7 @@ class ArenaRoom extends Room {
       for (const q of this.state.players.values()) if (q.partner === client.sessionId) q.partner = '';
       if (p.host) { const next = this.state.players.values().next().value; if (next) next.host = true; }
     } else {
-      p.connected = false; // Bot übernimmt, Wiedereinstieg folgt in Schritt 2.3
+      p.connected = false; // Bot übernimmt; Wiedereinstieg per Name bleibt möglich
       this.checkReady();
     }
   }
@@ -199,7 +245,10 @@ class ArenaRoom extends Room {
     });
     this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
     this.seed = seed;
-    this.lock();
+    // Nicht sperren: ein gesperrter Raum ließe auch keinen Wiedereinstieg per Code zu. Wer ab jetzt hinein darf,
+    // entscheidet onAuth (nur Wiedereinstieg auf den Platz eines getrennten Spielers). Mehr Verbindungen zulassen,
+    // damit ein Spieler per Name zurück kann, während seine alte Verbindung noch auf automatische Rückkehr wartet.
+    this.maxClients = MAX_PLAYERS * 2;
     this.broadcast('started', { seed });
     this.startAuswahl();
   }
@@ -234,11 +283,11 @@ class ArenaRoom extends Room {
     for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; }
     this.setPhase('auswahl', TIMING.auswahl, () => this.endAuswahl());
     this.sendBoards();
-    for (const c of this.clients) {
-      const p = this.state.players.get(c.sessionId); if (!p) continue;
-      const offer = m.offers[p.district];
-      c.send('offers', { district: p.district, fig: p.fig, cards: offer.map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
-    }
+    for (const c of this.clients) this.sendOffers(c);
+  }
+  sendOffers(c) {
+    const m = this.match, p = this.state.players.get(c.sessionId); if (!p) return;
+    c.send('offers', { district: p.district, fig: p.fig, cards: m.offers[p.district].map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
   }
   endAuswahl() {
     const m = this.match;
@@ -324,6 +373,15 @@ class ArenaRoom extends Room {
       const p = this.state.players.get(c.sessionId);
       c.send('board', V.board(m, p && p.district, this.state.phase, { ...extra, log }));
     }
+  }
+  // Nach Rückkehr: aktuellen Stand an genau diesen Client (ganzes Log, Angebot oder laufender Kampftag)
+  resync(c) {
+    const m = this.match, p = this.state.players.get(c.sessionId), ph = this.state.phase;
+    if (!m || !p) return;
+    c.send('board', V.board(m, p.district, ph, { log: m.log.slice(), resync: true }));
+    if (ph === 'auswahl') this.sendOffers(c);
+    if (ph === 'tag' && this.battle) c.send('day', V.dayInfo(m, this.battle));
+    if (ph === 'ende') c.send('result', { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day });
   }
   // Nacht live: Partner sieht die gemeinsamen Entscheidungen, angefragter Distrikt sieht das Bündnis-Angebot
   sendLiveNight(id, p, o) {

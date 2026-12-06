@@ -60,6 +60,13 @@ Ursprüngliche Vorgaben:
 - Abbruch → Platz wird sofort von einem Bot gespielt (Befehle über `botOrders`).
 - Wiedereinstieg mit gleichem Namen + Raum-Code innerhalb des Matches übernimmt den Platz wieder.
 
+Umgesetzt (seit 2026-12-06):
+- `onDrop`: `connected = false`, Bot spielt sofort (Auswahl: `fillPicks`, Nacht: `mergeOrders` mit `o: null`), automatische Rückkehr 30 s erlaubt (`RECONNECT_SEC`). Die SDK verbindet sich selbst neu (Standard: erst nach 5 s Verbindungsdauer, `reconnection.minUptime`).
+- Per Name: im laufenden Match lässt `onAuth` nur den Namen eines getrennten Spielers zu (Groß/Klein egal). `rejoin` zieht den Platz (Distrikt, Figur, Host, Nachtbefehle) auf die neue sessionId um und bricht eine offene automatische Rückkehr ab.
+- Der Raum wird nach dem Start nicht gesperrt (`lock` würde auch den Wiedereinstieg blockieren); `maxClients` steigt auf 16.
+- Nach Rückkehr schickt `resync`: `board` mit ganzem Log und `resync: true`, in der Auswahl `offers`, im Kampf `day`, am Ende `result`.
+- Tests: `tests/reconnect.test.js`.
+
 ## Pflicht-Tests vor jedem Merge
 - 4 und 8 Test-Clients spielen ein ganzes Match (Schnell und Klassisch) ohne Fehler.
 - Ein Client trennt mitten im Tag und kommt in der Nacht zurück.
