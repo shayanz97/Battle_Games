@@ -11,6 +11,7 @@ const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
 const V = require('./views.js');
 const { cleanPick, cleanOrders } = require('./validate.js');
+const stats = require('./stats.js');
 
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
@@ -105,6 +106,7 @@ class ArenaRoom extends Room {
     this.match = null;
     this.pending = {}; // offene automatische Rückkehr je sessionId
     this.phaseLog = ['lobby'];
+    this.meta = {}; // je sessionId: Geräte-Kennung, Feedback-Zähler, gemeldete Einstiegs-Schritte (nicht im State)
 
     this.onMessage('mode', (client, mode) => {
       if (this.state.phase !== 'lobby' || !this.isHost(client) || !MODES.includes(mode)) return;
@@ -144,6 +146,23 @@ class ArenaRoom extends Room {
       this.sendLiveNight(client.sessionId, p, o);
       this.checkReady();
     });
+    // Einstieg: Hinweis gezeigt ({ id }) oder weggetippt ({ id, done: true }); je Spieler und Hinweis einmal
+    this.onMessage('tut', (client, msg) => {
+      const p = this.state.players.get(client.sessionId), m = this.meta[client.sessionId];
+      const id = msg && msg.id, done = !!(msg && msg.done), key = id + (done ? ':done' : '');
+      if (!p || !m || !Object.hasOwn(stats.TUTORIAL, id) || m.tut.has(key)) return;
+      m.tut.add(key);
+      stats.track('tutorial_step', { room: this.roomId, device: m.device, level: p.level, id, step: stats.TUTORIAL[id], done });
+    });
+    // Feedback-Knopf: freier Text, höchstens FEEDBACK_PER_PLAYER pro Spieler und Raum
+    this.onMessage('feedback', (client, msg) => {
+      const p = this.state.players.get(client.sessionId), m = this.meta[client.sessionId];
+      const text = stats.cleanFeedback(msg && msg.text);
+      if (!p || !m || !text || m.feedback >= stats.FEEDBACK_PER_PLAYER) return client.send('feedbackDone', { ok: false });
+      m.feedback++;
+      stats.feedback({ room: this.roomId, name: p.name, device: m.device, level: p.level, phase: this.state.phase, day: this.state.day, mode: this.state.mode, text });
+      client.send('feedbackDone', { ok: true });
+    });
     // Tag: Verrat am Bündnispartner
     this.onMessage('betray', client => {
       const p = this.state.players.get(client.sessionId);
@@ -155,6 +174,12 @@ class ArenaRoom extends Room {
   // Fehler in Nachrichten oder Timern: protokollieren, der Raum läuft weiter
   onUncaughtException(err, method) { console.error(`[Raum ${this.roomId}] Fehler in ${method}:`, err && (err.cause || err)); }
 
+  // Spieler-Ereignis während eines laufenden Matches (Lobby und Ende zählen nicht)
+  event(ev, sid, extra = {}) {
+    if (!this.match || this.state.phase === 'ende') return;
+    const p = this.state.players.get(sid), m = this.meta[sid];
+    stats.track(ev, { room: this.roomId, device: m ? m.device : '', phase: this.state.phase, day: this.state.day, level: p ? p.level : null, ...extra });
+  }
   districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
 
   onAuth(client, options = {}) {
@@ -173,7 +198,14 @@ class ArenaRoom extends Room {
 
   onJoin(client, options, auth) {
     client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
-    if (auth.rejoin) return this.rejoin(client, auth.rejoin);
+    const fresh = { device: stats.cleanDevice(options && options.device), feedback: 0, tut: new Set() };
+    if (auth.rejoin) {
+      this.meta[client.sessionId] = this.meta[auth.rejoin] || fresh; // gleiche Kennung und Zähler wie vorher
+      delete this.meta[auth.rejoin];
+      this.rejoin(client, auth.rejoin);
+      return this.event('player_back', client.sessionId, { how: 'name' });
+    }
+    this.meta[client.sessionId] = fresh;
     const p = new Player();
     p.name = auth.name;
     p.host = this.state.players.size === 0;
@@ -192,6 +224,7 @@ class ArenaRoom extends Room {
     if (!p) return;
     p.connected = false;
     this.checkReady();
+    this.event('player_drop', client.sessionId);
     const wait = this.allowReconnection(client, RECONNECT_SEC);
     this.pending[client.sessionId] = wait;
     if (wait && wait.catch) wait.catch(() => {});
@@ -201,6 +234,7 @@ class ArenaRoom extends Room {
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
     p.connected = true;
+    this.event('player_back', client.sessionId, { how: 'auto' });
     client.send('levels', LEVEL);
     this.resync(client);
   }
@@ -232,10 +266,14 @@ class ArenaRoom extends Room {
     } else {
       p.connected = false; // Bot übernimmt; Wiedereinstieg per Name bleibt möglich
       this.checkReady();
+      this.event('player_leave', client.sessionId);
     }
   }
 
   onDispose() {
+    // Match ohne Ende: alle sind gegangen oder der Server wird beendet
+    if (this.match && this.state.phase !== 'ende')
+      stats.track('match_abort', { room: this.roomId, mode: this.state.mode, phase: this.state.phase, day: this.state.day, ms: Date.now() - this.startedAt });
     usedCodes.delete(this.roomId);
     if (this.timer) this.timer.clear();
     if (this.tickTimer) this.tickTimer.clear();
@@ -256,6 +294,13 @@ class ArenaRoom extends Room {
     });
     this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
     this.seed = seed;
+    this.startedAt = Date.now();
+    const ps = [...this.state.players.values()];
+    stats.track('match_start', {
+      room: this.roomId, mode: this.state.mode, players: ps.length, districts: Object.keys(this.seatOf).length,
+      teams: Object.values(this.seatOf).filter(s => s[0] && s[1]).length, newbies: ps.filter(p => p.level === 0).length,
+      levels: ps.map(p => p.level), devices: ids.map(id => this.meta[id] && this.meta[id].device).filter(Boolean),
+    });
     // Nicht sperren: ein gesperrter Raum ließe auch keinen Wiedereinstieg per Code zu. Wer ab jetzt hinein darf,
     // entscheidet onAuth (nur Wiedereinstieg auf den Platz eines getrennten Spielers). Mehr Verbindungen zulassen,
     // damit ein Spieler per Name zurück kann, während seine alte Verbindung noch auf automatische Rückkehr wartet.
@@ -379,6 +424,11 @@ class ArenaRoom extends Room {
     const m = this.match;
     this.setPhase('ende', 0, null);
     this.state.winner = m.winner ? m.winner.d : '';
+    const ps = [...this.state.players.values()];
+    stats.track('match_end', {
+      room: this.roomId, mode: this.state.mode, days: m.day, ms: Date.now() - this.startedAt, winner: this.state.winner,
+      humanWinner: !!this.seatOf[this.state.winner], players: ps.length, connected: ps.filter(p => p.connected).length,
+    });
     const result = { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day };
     this.sendBoards(result);
     this.broadcast('result', result);

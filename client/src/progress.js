@@ -14,3 +14,14 @@ export const played = () => P.played;
 export function finished(code) { if (P.last !== code) { P.last = code; P.played++; save(); } }
 export const seen = id => !!P.seen[id];
 export function dismiss(id) { P.seen[id] = 1; save(); }
+
+// Zufällige Geräte-Kennung für die Statistik (kein Name, kein Login); bleibt auf diesem Gerät gleich
+export function device() {
+  let id = localStorage.getItem('battlegames.device');
+  if (!/^[a-z0-9]{8,32}$/.test(id || '')) {
+    const b = crypto.getRandomValues(new Uint8Array(12));
+    id = Array.from(b, x => (x % 36).toString(36)).join('');
+    localStorage.setItem('battlegames.device', id);
+  }
+  return id;
+}

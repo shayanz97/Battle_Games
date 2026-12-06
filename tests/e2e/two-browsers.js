@@ -4,6 +4,7 @@
 const { spawn, execSync } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { chromium, devices } = require('playwright');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -19,7 +20,8 @@ async function waitHttp(url, ms = 20000) {
 (async () => {
   fs.mkdirSync(SHOTS, { recursive: true });
   execSync('npx vite build client --logLevel error', { cwd: ROOT, stdio: 'inherit' });
-  const server = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, BG_FAST: '1', PORT: String(PORT) }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-e2e-')); // Statistik und Feedback dieses Laufs
+  const server = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env: { ...process.env, BG_FAST: '1', PORT: String(PORT), BG_DATA: DATA }, stdio: ['ignore', 'pipe', 'pipe'] });
   const web = spawn(process.execPath, [path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), 'preview', 'client', '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   let serverErr = '';
   server.stderr.on('data', d => { serverErr += d; });
@@ -65,7 +67,7 @@ async function waitHttp(url, ms = 20000) {
       if (hasTip) await a.click('[data-tip=auswahl] [data-a=tip]');
       await a.click('.pick >> nth=0'); await b.click('.pick >> nth=1');
 
-      const seen = new Set(['lobby']); // Lobby wurde oben schon durchlaufen
+      const seen = new Set(['lobby', 'auswahl']); // oben schon durchlaufen (die Auswahl endet sofort, wenn beide gewählt haben)
       let sent = 0;
       const t0 = Date.now();
       for (;;) {
@@ -95,6 +97,15 @@ async function waitHttp(url, ms = 20000) {
       if (nr === 2 && seen.has('nacht') && !sent) throw new Error('Im zweiten Match keine Nacht-Befehle');
       const played = await a.evaluate(() => JSON.parse(localStorage.getItem('battlegames.progress')).played);
       if (played !== nr) throw new Error(`Gespielte Matches ${played}, erwartet ${nr}`);
+      if (nr === 1) { // Feedback-Knopf auf dem Endbildschirm
+        await a.click('main [data-a=fb]');
+        await a.fill('#fbtext', 'Test-Feedback aus dem Browser');
+        await a.click('[data-a=fbSend]');
+        await a.waitForSelector('text=Danke!');
+        await shot(a, '1-feedback');
+        await a.click('[data-a=fb]');
+        await a.waitForSelector('text=Zurück zum Start');
+      }
       console.log(`Match ${nr} OK: ${[...seen].join(' → ')}${nr === 2 ? `, ${sent} Nacht-Befehle` : ''}`);
       await a.click('[data-a=leave]'); await b.click('[data-a=leave]');
       await a.waitForSelector('[data-a=create]'); await b.waitForSelector('[data-a=join]');
@@ -102,6 +113,15 @@ async function waitHttp(url, ms = 20000) {
     await playMatch(1);
     await playMatch(2);
     if (errors.length) throw new Error('Fehler im Browser:\n' + errors.join('\n'));
+    // Statistik und Feedback auf dem Server
+    const read = f => fs.existsSync(path.join(DATA, f)) ? fs.readFileSync(path.join(DATA, f), 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
+    const ev = read('stats.jsonl'), fb = read('feedback.jsonl'), count = e => ev.filter(x => x.ev === e).length;
+    if (count('match_start') !== 2 || count('match_end') !== 2) throw new Error('Match-Start/-Ende fehlen in der Statistik');
+    const tuts = ev.filter(x => x.ev === 'tutorial_step');
+    if (!tuts.some(x => x.id === 'auswahl' && x.done) || !tuts.some(x => x.id === 'betreuer')) throw new Error('Einstiegs-Schritte fehlen in der Statistik');
+    if (tuts.some(x => x.id === 'klassisch')) throw new Error('Hinweis „Klassisch“ vor der Freischaltung gezeigt');
+    if (fb.length !== 1 || fb[0].text !== 'Test-Feedback aus dem Browser' || fb[0].name !== 'Anna') throw new Error('Feedback nicht angekommen');
+    console.log(`Statistik: ${ev.length} Ereignisse (${[...new Set(ev.map(x => x.ev))].join(', ')}), Feedback: ${fb.length}`);
     if (/Error|Fehler/.test(serverErr)) throw new Error('Fehler im Server:\n' + serverErr);
     console.log('OK: zwei Browser haben zwei Matches zusammen gespielt (erstes Match mit Betreuer).');
     ok = true;

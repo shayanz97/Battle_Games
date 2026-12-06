@@ -74,6 +74,12 @@ Umgesetzt (seit 2026-12-06):
 - Kampf: `client/src/arena.js`, Anzeige 150 ms in der Vergangenheit, Interpolation zwischen zwei Snapshots.
 - Browser-Test: `npm run e2e` (2 Handy-Browser spielen ein Match, Server mit `BG_FAST=1`). Port 2567 und 4173 müssen frei sein. Bei Fehler: `fehler-*.png` und Seitentext in `E2E_SHOTS`.
 
+## Statistik und Feedback (`server/stats.js`)
+- Ereignisse: `match_start`, `match_end`, `match_abort` (Raum aufgelöst ohne Ende), `player_drop`, `player_back`, `player_leave` (nur im laufenden Match), `tutorial_step` (Client meldet Hinweis gezeigt/weggetippt, Server zählt je Spieler und Hinweis einmal).
+- Keine Namen in der Statistik, nur eine zufällige Geräte-Kennung (`device`, im Browser erzeugt). Feedback speichert den Spielernamen, damit Jason nachfragen kann.
+- Nachrichten `tut` und `feedback`; Feedback höchstens 1000 Zeichen und 5 pro Spieler und Raum.
+- Tests: `tests/stats.test.js`; `npm run e2e` prüft auch Statistik und Feedback.
+
 ## Pflicht-Tests vor jedem Merge
 - 4 und 8 Test-Clients spielen ein ganzes Match (Schnell und Klassisch) ohne Fehler.
 - Ein Client trennt mitten im Tag und kommt in der Nacht zurück.

@@ -15,7 +15,8 @@
     "dev": "node tools/dev.js",
     "build": "vite build client",
     "preview": "vite preview client",
-    "e2e": "node tests/e2e/two-browsers.js"
+    "e2e": "node tests/e2e/two-browsers.js",
+    "stats": "node tools/stats.js"
   },
   "dependencies": {
     "@colyseus/core": "^0.18.30",

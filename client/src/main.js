@@ -16,11 +16,12 @@ const pct = v => Math.round(v * 100) + ' %';
 const saved0 = JSON.parse(sessionStorage.getItem('battlegames.session') || 'null');
 const S = {
   room: null, error: '', busy: false,
-  form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '' }, // Eingaben überleben Neuzeichnen
+  form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '', fbtext: '' }, // Eingaben überleben Neuzeichnen
   offers: null, pick: null, train: false, pickRejected: false,
   board: null, log: [], day: null, dayResult: null, morning: null, result: null,
   partner: null, allyOffers: [], draft: null, sent: false,
   levels: null, lex: false, // Freischalt-Stufen vom Server · Regel-Lexikon offen
+  fb: false, fbState: '', // Feedback-Fenster offen · '' | 'senden' | 'danke' | 'fehler'
 };
 let arena = null;
 
@@ -37,12 +38,21 @@ const myDistrict = () => S.board && me() && S.board.districts.find(x => x.d === 
 const partnerOf = p => players().find(q => q.id !== S.room.sessionId && q.district === p.district && p.district);
 // Freischalt-Leiter (Skill onboarding-ladder): Stufen kommen vom Server, das Level des Spielers ebenso
 const lv = () => (me() ? me().level : played());
-const can = k => !S.levels || lv() >= S.levels[k];
+const can = k => !!S.levels && lv() >= S.levels[k]; // bis die Stufen vom Server da sind: noch nichts freigeschaltet
 // Hinweis beim ersten Vorkommen: höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder
 let tipShown = false;
+// Statistik: jeder Einstiegs-Schritt wird einmal als „gezeigt“ gemeldet (der Server zählt je Spieler nur einmal)
+const tutSent = new Set();
+function tut(id, done = false) {
+  const key = id + (done ? ':done' : '');
+  if (!S.room || tutSent.has(key)) return;
+  tutSent.add(key);
+  queueMicrotask(() => S.room && S.room.send('tut', { id, done }));
+}
 function tip(id, text, when = true) {
   if (!when || tipShown || seen(id)) return '';
   tipShown = true;
+  tut(id);
   return `<div class="tip" data-tip="${id}"><p>${text}</p><button class="small" data-a="tip" data-id="${id}">Verstanden</button></div>`;
 }
 const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(dname(d))}</span>`;
@@ -53,6 +63,7 @@ function attach(room) {
   room.onStateChange(() => render());
   room.onMessage('started', () => {});
   room.onMessage('levels', l => { S.levels = l; render(); });
+  room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
   room.onMessage('offers', o => { S.offers = o; S.pick = null; S.train = false; S.pickRejected = false; render(); });
   room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
   room.onMessage('board', b => {
@@ -123,7 +134,13 @@ const actions = {
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   betray: () => { if (confirm('Bündnis wirklich brechen? Ihr verliert die Hälfte eurer Gunst.')) S.room.send('betray'); },
-  tip: el => { dismiss(el.dataset.id); render(); },
+  tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
+  fb: () => { S.fb = !S.fb; S.fbState = ''; render(); },
+  fbSend: () => {
+    const text = S.form.fbtext.trim();
+    if (!text || !S.room) return;
+    S.fbState = 'senden'; S.room.send('feedback', { text }); render();
+  },
   lex: () => { S.lex = !S.lex; render(); },
   leave: async () => { const r = S.room; reset(); forget(); if (r) await r.leave(); render(); },
 };
@@ -145,7 +162,10 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 
 function render() {
   tipShown = false;
   const s = st(), phase = s ? s.phase : 'start';
-  if (S.lex) { if (arena) { arena.stop(); arena = null; } app.dataset.screen = 'lexikon'; app.innerHTML = lexView(); return; }
+  if (S.lex || (S.fb && S.room)) {
+    if (arena) { arena.stop(); arena = null; }
+    app.dataset.screen = S.lex ? 'lexikon' : 'feedback'; app.innerHTML = S.lex ? lexView() : feedbackView(); return;
+  }
   if (phase !== 'tag' && arena) { arena.stop(); arena = null; }
   if (S.room && !s) { app.innerHTML = '<main><p>Verbinde …</p></main>'; app.dataset.screen = 'verbinde'; return; }
   if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
@@ -162,7 +182,7 @@ function render() {
 function header() {
   const s = st(), p = me();
   return `<header><span class="code">Raum ${esc(s.code)}</span><span>${esc(PHASE[s.phase] || s.phase)}${s.day ? ' · Tag ' + s.day : ''}</span>
-    <span id="timer"></span>${p && p.district ? chip(p.district) : ''}<button class="small lexbtn" data-a="lex" aria-label="Regeln">?</button></header>`;
+    <span id="timer"></span>${p && p.district ? chip(p.district) : ''}<button class="small lexbtn" data-a="fb" aria-label="Feedback">💬</button><button class="small lexbtn" data-a="lex" aria-label="Regeln">?</button></header>`;
 }
 setInterval(() => {
   const el = document.getElementById('timer'), s = st();
@@ -194,7 +214,7 @@ function lobbyView() {
         ${mutual(q) ? 'Team ✓' : p.partner === q.id ? 'Partner gewählt' : q.partner === S.room.sessionId ? 'Will mit dir spielen' : 'Als Partner wählen'}</button>`}
     </li>`).join('')}</ul>
     <p>${ps.length} von 8 Plätzen · freie Plätze spielen Bots</p>
-    ${host && can('klassisch') ? `<div class="row seg">${['quick', 'classic'].map(m => `<button class="${s.mode === m ? 'on' : ''}" data-a="mode" data-mode="${m}">${MODE[m]}</button>`).join('')}</div>`
+    ${host && can('klassisch') ? `${tip('klassisch', `Neu freigeschaltet: ${MODE.classic} – längere Matches.`)}<div class="row seg">${['quick', 'classic'].map(m => `<button class="${s.mode === m ? 'on' : ''}" data-a="mode" data-mode="${m}">${MODE[m]}</button>`).join('')}</div>`
       : `<p>Modus: <b>${MODE[s.mode]}</b>${host && S.levels ? ` · ${MODE.classic} gibt es ab dem ${S.levels.klassisch + 1}. Match.` : ''}</p>`}
     ${host ? `<button class="primary" data-a="start">Match starten</button>` : '<p class="hint">Der Host startet das Match.</p>'}
     <button class="link" data-a="leave">Raum verlassen</button>
@@ -295,6 +315,7 @@ function nightView() {
 // Erstes Match: Nacht ohne eigene Entscheidungen
 function guidedNight(b, x, part) {
   const who = part && part.connected && part.level >= (S.levels ? S.levels.nacht : 1) ? esc(part.name) : 'Dein Betreuer';
+  tut('betreuer');
   return `<section class="card night"><h2>Nacht ${b.day}</h2>
     <p class="tip">${who} entscheidet heute Nacht für euren Distrikt: wer geheilt wird und was eure Figuren tun. Ab dem nächsten Match entscheidest du selbst.</p>
     ${standings()}</section>`;
@@ -316,7 +337,21 @@ function endView() {
     <ol>${order.map(([d]) => `<li>${chip(d)}${d === r.winner ? ' 🏆' : ''}</li>`).join('')}</ol>
     <p>${r.days} Tage</p>
     ${p && S.levels && p.level < S.levels.nacht ? '<p class="tip">Gut gemacht! Im nächsten Match triffst du die Nacht-Entscheidungen selbst.</p>' : ''}
-    <button class="primary" data-a="leave">Zurück zum Start</button></section>`;
+    <button class="primary" data-a="leave">Zurück zum Start</button>
+    <button data-a="fb">Wie war's? Feedback geben</button></section>`;
+}
+
+// Feedback-Knopf: freier Text an den Server (landet in data/feedback.jsonl)
+function feedbackView() {
+  const done = S.fbState === 'danke';
+  return `<header><span>Feedback</span><button class="small" data-a="fb">Schließen</button></header>
+    <main><section class="card">
+    ${done ? '<p class="tip">Danke! Dein Feedback ist angekommen.</p>' : `<p>Was gefällt dir, was nervt, was ist kaputt? Jason liest alles.</p>
+      <textarea id="fbtext" maxlength="1000" rows="6" placeholder="Dein Feedback">${esc(S.form.fbtext)}</textarea>
+      ${S.fbState === 'fehler' ? '<p class="error">Das hat nicht geklappt (leer oder zu viele Nachrichten).</p>' : ''}
+      <button class="primary" data-a="fbSend" ${S.fbState === 'senden' ? 'disabled' : ''}>Senden</button>`}
+    <p class="hint">Mit deinem Spielernamen und dem aktuellen Spielstand gespeichert.</p>
+    </section></main>`;
 }
 
 // Regel-Lexikon: jederzeit erreichbar, Werte aus der Engine

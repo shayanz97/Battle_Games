@@ -22,7 +22,8 @@ Auf dem VPS laufen bereits andere Dienste (u. a. VPN). Nichts davon ändern, kei
 4. Laufende Matches gehen beim Neustart verloren → Updates nicht zur Hauptspielzeit.
 
 ## Fehlersuche
-- Logs: `journalctl -u battle-games -n 200`
+- Logs: `journalctl -u battle-games -n 200` (Statistik-Zeilen beginnen mit `[stats]`, Feedback mit `[feedback]`)
+- Statistik und Feedback liegen zusätzlich als JSON-Zeilen in `BG_DATA` (Standard `data/` im Projekt; auf dem VPS einen festen Ordner setzen, der Updates überlebt). Auswerten: `BG_DATA=… npm run stats`. Ordner nicht öffentlich ausliefern (enthält Feedback mit Spielernamen).
 - Caddy: `journalctl -u caddy -n 200`
 
 ## Sicherheit
