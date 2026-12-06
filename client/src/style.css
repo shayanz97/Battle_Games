@@ -51,3 +51,13 @@ button.toggle { width: 100%; text-align: left; margin-top: 8px; }
 .log { margin: 0 12px 12px; background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--mute); }
 .log ul { padding-left: 18px; max-height: 200px; overflow: auto; }
 @media (min-width: 640px) { .cards { grid-template-columns: repeat(4, 1fr); } }
+
+/* Einstieg: Hinweise beim ersten Vorkommen und Regel-Lexikon */
+.tip { background: #2f3a52; border-left: 4px solid #f0b92e; border-radius: 10px; padding: 10px 12px; margin: 10px 0; color: #eef; }
+.tip p { margin: 0 0 8px; }
+p.tip { margin: 10px 0; }
+.tip button { float: none; }
+.lexbtn { margin-left: 6px; min-width: 32px; }
+.lex h3 { margin: 14px 0 4px; }
+.lex p { margin: 0; color: #cfd3dc; line-height: 1.4; }
+.stand td:nth-child(2) { white-space: nowrap; }

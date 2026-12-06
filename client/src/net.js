@@ -1,6 +1,7 @@
 // Verbindung zum Server (Colyseus). Merkt sich Name, Raum-Code und Wiederverbindungs-Schlüssel,
 // damit ein Neuladen der Seite automatisch zurück ins Match führt (Schritt 2.3 auf dem Server).
 import { Client } from '@colyseus/sdk';
+import { played } from './progress.js';
 
 const KEY = 'battlegames.session';
 
@@ -24,12 +25,12 @@ export function saved() {
 export function forget() { sessionStorage.removeItem(KEY); }
 
 export async function createRoom(name, mode) {
-  const room = await client.create('arena', { name, mode });
+  const room = await client.create('arena', { name, mode, level: played() });
   save(room, name);
   return room;
 }
 export async function joinRoom(code, name) {
-  const room = await client.joinById(code, { name });
+  const room = await client.joinById(code, { name, level: played() });
   save(room, name);
   return room;
 }

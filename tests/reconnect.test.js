@@ -17,7 +17,7 @@ test.after(async () => { await server.gracefullyShutdown(false); });
 
 function listen(r) {
   r.log = { boards: [], offers: 0, days: 0, result: null };
-  r.onMessage('started', () => {});
+  r.onMessage('started', () => {}); r.onMessage('levels', () => {});
   r.onMessage('board', o => r.log.boards.push(o));
   r.onMessage('offers', () => { r.log.offers++; });
   r.onMessage('day', () => { r.log.days++; });

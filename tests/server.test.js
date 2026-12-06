@@ -20,7 +20,7 @@ async function roomWith(n, opt = {}) {
   const host = await client().create('arena', { name: 'Spieler1', ...opt });
   const rooms = [host];
   for (let i = 2; i <= n; i++) rooms.push(await client().joinById(host.roomId, { name: 'Spieler' + i }));
-  rooms.forEach(r => r.onMessage('started', () => {}));
+  rooms.forEach(r => { r.onMessage('started', () => {}); r.onMessage('levels', () => {}); });
   await wait();
   return rooms;
 }

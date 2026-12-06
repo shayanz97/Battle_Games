@@ -3,6 +3,7 @@
 import * as Engine from '../../engine/arena-engine.js';
 import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
+import { played, finished, seen, dismiss } from './progress.js';
 import { COLORS, ROLE, TIER, ABILITY, NIGHT, ACT, EVENT, PHASE, MODE, GIFT } from './texts.js';
 
 // Entwicklung: Engine setzt window.ArenaEngine; im Build wird sie als CommonJS-Modul eingebunden.
@@ -15,10 +16,11 @@ const pct = v => Math.round(v * 100) + ' %';
 const saved0 = JSON.parse(sessionStorage.getItem('battlegames.session') || 'null');
 const S = {
   room: null, error: '', busy: false,
-  form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '', mode: 'quick' }, // Eingaben überleben Neuzeichnen
+  form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '' }, // Eingaben überleben Neuzeichnen
   offers: null, pick: null, train: false, pickRejected: false,
   board: null, log: [], day: null, dayResult: null, morning: null, result: null,
   partner: null, allyOffers: [], draft: null, sent: false,
+  levels: null, lex: false, // Freischalt-Stufen vom Server · Regel-Lexikon offen
 };
 let arena = null;
 
@@ -27,12 +29,22 @@ const st = () => (S.room && S.room.state && S.room.state.players && S.room.state
 const me = () => st() && st().players.get(S.room.sessionId);
 function players() {
   const out = [];
-  if (st()) st().players.forEach((p, id) => out.push({ id, name: p.name, host: p.host, connected: p.connected, district: p.district, fig: p.fig, partner: p.partner, ready: p.ready }));
+  if (st()) st().players.forEach((p, id) => out.push({ id, name: p.name, host: p.host, connected: p.connected, district: p.district, fig: p.fig, partner: p.partner, ready: p.ready, level: p.level }));
   return out;
 }
 const dname = d => (S.board && S.board.districts.find(x => x.d === d) || {}).name || E.DNAME[d] || d;
 const myDistrict = () => S.board && me() && S.board.districts.find(x => x.d === me().district);
 const partnerOf = p => players().find(q => q.id !== S.room.sessionId && q.district === p.district && p.district);
+// Freischalt-Leiter (Skill onboarding-ladder): Stufen kommen vom Server, das Level des Spielers ebenso
+const lv = () => (me() ? me().level : played());
+const can = k => !S.levels || lv() >= S.levels[k];
+// Hinweis beim ersten Vorkommen: höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder
+let tipShown = false;
+function tip(id, text, when = true) {
+  if (!when || tipShown || seen(id)) return '';
+  tipShown = true;
+  return `<div class="tip" data-tip="${id}"><p>${text}</p><button class="small" data-a="tip" data-id="${id}">Verstanden</button></div>`;
+}
 const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(dname(d))}</span>`;
 
 // ---------- Verbindung ----------
@@ -40,6 +52,7 @@ function attach(room) {
   S.room = room; S.error = '';
   room.onStateChange(() => render());
   room.onMessage('started', () => {});
+  room.onMessage('levels', l => { S.levels = l; render(); });
   room.onMessage('offers', o => { S.offers = o; S.pick = null; S.train = false; S.pickRejected = false; render(); });
   room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
   room.onMessage('board', b => {
@@ -48,7 +61,7 @@ function attach(room) {
     if (b.phase === 'bilanz') S.dayResult = b.dayResult;
     if (b.phase === 'morgen') S.morning = { fallen: b.fallen || [], chute: b.chute, allyBy: b.allyBy || {} };
     if (b.phase === 'nacht' && (!S.draft || S.draft.day !== b.day)) newDraft(b);
-    if (b.phase === 'ende') S.result = { winner: b.winner, places: b.places, days: b.days };
+    if (b.phase === 'ende') { S.result = { winner: b.winner, places: b.places, days: b.days }; finished(room.roomId); }
     render();
   });
   room.onMessage('day', d => {
@@ -59,7 +72,7 @@ function attach(room) {
   room.onMessage('snap', s => { if (arena) arena.push(s); });
   room.onMessage('partnerOrders', o => { S.partner = o; render(); });
   room.onMessage('allyOffer', o => { if (!S.allyOffers.some(a => a.from === o.from)) S.allyOffers.push(o); render(); });
-  room.onMessage('result', r => { S.result = r; render(); });
+  room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
   room.onLeave(code => {
     if (S.room !== room) return;
     S.room = null; S.error = code === 4000 || code === 1000 ? '' : 'Verbindung verloren. Mit Name und Raum-Code kannst du wieder einsteigen.';
@@ -92,7 +105,7 @@ function orders() {
 
 // ---------- Aktionen (Klicks) ----------
 const actions = {
-  create: () => { const { name, mode } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); attach(await createRoom(name, mode)); }); },
+  create: () => { const { name } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); attach(await createRoom(name, 'quick')); }); },
   join: () => { const { name, code } = form(); run(async () => { if (!name || !code) throw new Error('Bitte Name und Raum-Code eingeben.'); attach(await joinRoom(code, name)); }); },
   partner: el => S.room.send('partner', me().partner === el.dataset.id ? '' : el.dataset.id),
   mode: el => S.room.send('mode', el.dataset.mode),
@@ -110,11 +123,13 @@ const actions = {
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   betray: () => { if (confirm('Bündnis wirklich brechen? Ihr verliert die Hälfte eurer Gunst.')) S.room.send('betray'); },
+  tip: el => { dismiss(el.dataset.id); render(); },
+  lex: () => { S.lex = !S.lex; render(); },
   leave: async () => { const r = S.room; reset(); forget(); if (r) await r.leave(); render(); },
 };
 function setDraft(patch) { Object.assign(S.draft, patch); S.sent = false; render(); }
 const form = () => {
-  const f = { name: S.form.name.trim(), code: S.form.code.trim(), mode: S.form.mode };
+  const f = { name: S.form.name.trim(), code: S.form.code.trim() };
   if (f.name) localStorage.setItem('battlegames.name', f.name);
   return f;
 };
@@ -128,7 +143,9 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 
 
 // ---------- Bildschirme ----------
 function render() {
+  tipShown = false;
   const s = st(), phase = s ? s.phase : 'start';
+  if (S.lex) { if (arena) { arena.stop(); arena = null; } app.dataset.screen = 'lexikon'; app.innerHTML = lexView(); return; }
   if (phase !== 'tag' && arena) { arena.stop(); arena = null; }
   if (S.room && !s) { app.innerHTML = '<main><p>Verbinde …</p></main>'; app.dataset.screen = 'verbinde'; return; }
   if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
@@ -145,7 +162,7 @@ function render() {
 function header() {
   const s = st(), p = me();
   return `<header><span class="code">Raum ${esc(s.code)}</span><span>${esc(PHASE[s.phase] || s.phase)}${s.day ? ' · Tag ' + s.day : ''}</span>
-    <span id="timer"></span>${p && p.district ? chip(p.district) : ''}</header>`;
+    <span id="timer"></span>${p && p.district ? chip(p.district) : ''}<button class="small lexbtn" data-a="lex" aria-label="Regeln">?</button></header>`;
 }
 setInterval(() => {
   const el = document.getElementById('timer'), s = st();
@@ -157,11 +174,11 @@ function startView() {
   return `<section class="card start">
     <h1>Battle Games</h1>
     <label>Dein Name<input id="name" maxlength="16" autocomplete="nickname" value="${esc(f.name)}"></label>
-    <div class="row"><label>Modus<select id="mode">${['quick', 'classic'].map(m => `<option value="${m}" ${f.mode === m ? 'selected' : ''}>${MODE[m]}</option>`).join('')}</select></label>
-      <button data-a="create" ${S.busy ? 'disabled' : ''}>Raum erstellen</button></div>
+    <button data-a="create" ${S.busy ? 'disabled' : ''}>Raum erstellen</button>
     <div class="or">oder</div>
     <div class="row"><label>Raum-Code<input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" value="${esc(f.code)}"></label>
       <button data-a="join" ${S.busy ? 'disabled' : ''}>Beitreten</button></div>
+    <button class="link" data-a="lex">Regeln</button>
   </section>`;
 }
 
@@ -172,12 +189,13 @@ function lobbyView() {
     <p class="big">Raum-Code <b>${esc(s.code)}</b></p>
     <p class="hint">Teile den Code mit deinen Freunden. Wer sich gegenseitig als Partner wählt, spielt zusammen in einem Distrikt.</p>
     <ul class="players">${ps.map(q => `<li>
-      <span>${q.host ? '★ ' : ''}${esc(q.name)}${q.id === S.room.sessionId ? ' (du)' : ''}${q.connected ? '' : ' · getrennt'}</span>
+      <span>${q.host ? '★ ' : ''}${esc(q.name)}${q.id === S.room.sessionId ? ' (du)' : ''}${q.level === 0 ? ' · neu' : ''}${q.connected ? '' : ' · getrennt'}</span>
       ${q.id === S.room.sessionId ? '' : `<button class="small ${p.partner === q.id ? 'on' : ''}" data-a="partner" data-id="${q.id}">
         ${mutual(q) ? 'Team ✓' : p.partner === q.id ? 'Partner gewählt' : q.partner === S.room.sessionId ? 'Will mit dir spielen' : 'Als Partner wählen'}</button>`}
     </li>`).join('')}</ul>
     <p>${ps.length} von 8 Plätzen · freie Plätze spielen Bots</p>
-    <div class="row seg">${['quick', 'classic'].map(m => `<button class="${s.mode === m ? 'on' : ''}" data-a="mode" data-mode="${m}" ${host ? '' : 'disabled'}>${MODE[m]}</button>`).join('')}</div>
+    ${host && can('klassisch') ? `<div class="row seg">${['quick', 'classic'].map(m => `<button class="${s.mode === m ? 'on' : ''}" data-a="mode" data-mode="${m}">${MODE[m]}</button>`).join('')}</div>`
+      : `<p>Modus: <b>${MODE[s.mode]}</b>${host && S.levels ? ` · ${MODE.classic} gibt es ab dem ${S.levels.klassisch + 1}. Match.` : ''}</p>`}
     ${host ? `<button class="primary" data-a="start">Match starten</button>` : '<p class="hint">Der Host startet das Match.</p>'}
     <button class="link" data-a="leave">Raum verlassen</button>
   </section>`;
@@ -197,8 +215,9 @@ function pickView() {
     <h2>Wähle deine Figur</h2>
     <p class="hint">${part ? `Du spielst mit ${esc(part.name)}. Ihr dürft nicht dieselbe Karte nehmen.` : 'Die zweite Figur deines Distrikts wählt ein Bot.'}</p>
     ${S.pickRejected ? '<p class="error">Diese Karte hat dein Partner schon gewählt.</p>' : ''}
+    ${tip('auswahl', 'Wähle eine Figur für deinen Distrikt. ❤ ist Leben, ⚔ ist Angriff. Nahkampf hält mehr aus, Fernkampf trifft aus der Distanz.')}
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id)).join('')}</div>
-    <button class="toggle ${S.train ? 'on' : ''}" data-a="train">Training: +${pct(E.CFG.train)} Angriff, dafür ein Mentor-Einsatz weniger</button>
+    ${can('mentor') ? `<button class="toggle ${S.train ? 'on' : ''}" data-a="train">Training: +${pct(E.CFG.train)} Angriff, dafür ein Mentor-Einsatz weniger</button>` : ''}
     <p class="hint">${S.pick ? 'Gewählt – du kannst bis zum Ende der Zeit noch wechseln.' : 'Ohne Wahl entscheidet ein Bot.'}</p>
   </section>`;
 }
@@ -209,9 +228,10 @@ function tagView() {
 function tagSide() {
   const d = S.day, p = me(); if (!d) return '';
   const ev = d.event ? EVENT[d.event.id] || d.event.id : '', ally = p && d.allies[p.district];
-  return `<p class="banner">${d.finale ? 'Finale! ' : ''}${esc(ev)}${d.event && d.event.target ? ' – trifft ' + chip(d.event.target) : ''}</p>
+  return `${tip('tag', 'Der Kampf läuft von selbst. Deine Figur ist weiß umrandet. Außerhalb des roten Rings verliert man Leben, und der Ring wird kleiner.')}
+    <p class="banner">${d.finale ? 'Finale! ' : ''}${esc(ev)}${d.event && d.event.target ? ' – trifft ' + chip(d.event.target) : ''}</p>
     <p class="legend">● Nahkampf ▲ Fernkampf · weiß umrandet: deine Figur</p>
-    ${ally ? `<p>Bündnis mit ${chip(ally)}</p><button class="danger" data-a="betray">Verrat!</button>` : ''}`;
+    ${ally ? `<p>Bündnis mit ${chip(ally)}</p>${can('buendnis') ? '<button class="danger" data-a="betray">Verrat!</button>' : ''}` : ''}`;
 }
 
 function standings() {
@@ -222,6 +242,7 @@ function standings() {
 function bilanzView() {
   const r = S.dayResult || {};
   return `<section class="card"><h2>Bilanz Tag ${st().day}</h2>
+    ${tip('bilanz', 'Nach jedem Kampftag gibt es Punkte: die meisten für den Distrikt, der am wenigsten Schaden genommen hat. Extra-Punkte gibt es für den meisten Schaden und für jeden K.o.')}
     <ul>${Object.entries(r).sort((a, b) => b[1] - a[1]).map(([d, v]) => `<li>${chip(d)} +${v} Punkte</li>`).join('')}</ul>
     ${standings()}</section>`;
 }
@@ -233,39 +254,57 @@ function nightView() {
   const b = S.board, own = b && b.own, x = myDistrict(), p = me();
   if (!own || !x || !S.draft) return '<p>Warte …</p>';
   if (!x.alive) return `<section class="card"><h2>Ausgeschieden</h2><p>Dein Distrikt ist raus. Du kannst weiter zuschauen.</p>${standings()}</section>`;
-  const d = S.draft, myFig = x.figs[p.fig], part = partnerOf(p), others = b.districts.filter(y => y.alive && y.d !== x.d);
+  const part = partnerOf(p);
+  if (!can('nacht')) return guidedNight(b, x, part);
+  const d = S.draft, myFig = x.figs[p.fig], others = b.districts.filter(y => y.alive && y.d !== x.d);
+  const L = S.levels || {}, partNew = part && part.level < L.nacht, allyBoth = can('buendnis') && part && part.level >= L.buendnis;
   const gift = E.CFG.gift, cost = d.buy.reduce((s, k) => s + gift[k], 0);
   const canBuy = k => d.buy.includes(k) || (!own.hunger && cost + gift[k] <= own.gunst && (k !== 'heal' || d.target >= 0) && (k === 'heal' || myFig.state === 'aktiv'));
   const po = S.partner, same = (a, c) => (a ?? null) === (c ?? null);
-  const agreeAll = po && same(po.target, d.target) && same(po.mark, d.mark) && same(po.allyOffer, d.allyOffer) && same(po.allyAccept, d.allyAccept);
+  const agreeAll = po && same(po.target, d.target) && same(po.mark, d.mark) && (!allyBoth || (same(po.allyOffer, d.allyOffer) && same(po.allyAccept, d.allyAccept)));
+  const hurt = x.figs.some(f => f.state === 'aktiv' && f.hp < f.maxHp), low = x.figs.some(f => f.state === 'kritisch' || (f.state === 'aktiv' && f.hp / f.maxHp <= E.CFG.exhausted));
+  const cheapest = Math.min(...Object.values(gift));
   return `<section class="card night">
     <h2>Nacht ${b.day}</h2>
     <p>Gunst: <b>${own.gunst}</b> · Mentor: ${own.mentor}× · Heilgrenze heute: ${pct(own.capPct || 0)}${own.kaelte ? ' · Kälte: Heilung halbiert' : ''}${own.hunger ? ' · Hunger: keine Geschenke' : ''}</p>
-    ${part ? `<p class="hint">Heilziel, Ziel-Distrikt und Bündnis gelten nur, wenn ${esc(part.name)} dasselbe wählt.</p>` : ''}
+    ${partNew ? `<p class="hint">${esc(part.name)} spielt zum ersten Mal. Heute Nacht entscheidest du allein für euren Distrikt.</p>`
+      : part ? `<p class="hint">${allyBoth ? 'Heilziel, Ziel-Distrikt und Bündnis' : 'Heilziel und Ziel-Distrikt'} gelten nur, wenn ${esc(part.name)} dasselbe wählt.</p>` : ''}
+    ${tip('heilen', `Heile eine verletzte Figur. Pro Nacht bekommt sie höchstens ${pct(own.capPct || 0)} ihres Lebens zurück (Heilgrenze).`, hurt)}
+    ${tip('kritisch', `Unter ${pct(E.CFG.exhausted)} Leben kann eine Figur nicht mehr geheilt werden. Bei 0 ist sie kritisch und fällt am Morgen. Fallen beide Figuren, ist der Distrikt raus.`, low)}
     <h3>Wen heilen?</h3>
     ${seg('target', [[-1, 'Niemand'], ...x.figs.map((f, i) => [i, `${esc(f.name)} ${f.state === 'aktiv' ? Math.round(f.hp / f.maxHp * 100) + '%' : '(' + f.state + ')'}`])], d.target, v => v >= 0 && x.figs[v].state !== 'aktiv')}
     ${myFig.state === 'aktiv' ? `<h3>${esc(myFig.name)} (deine Figur) macht</h3>
       ${seg('act', [['skill', esc(NIGHT[E.CARD[myFig.id].night])], ['rest', ACT.rest], ['partner', ACT.partner]], d.act)}` : `<p>Deine Figur ist ${esc(myFig.state)}.</p>`}
-    ${own.mentor > 0 ? `<button class="toggle ${d.mentor ? 'on' : ''}" data-a="mentor" ${d.target < 0 ? 'disabled' : ''}>Mentor hilft beim Heilen (noch ${own.mentor}×)</button>` : ''}
+    ${own.mentor > 0 && can('mentor') ? `${tip('mentor', `Der Mentor verstärkt eine Heilung. Ihr könnt ihn in diesem Match noch ${own.mentor}× einsetzen.`)}<button class="toggle ${d.mentor ? 'on' : ''}" data-a="mentor" ${d.target < 0 ? 'disabled' : ''}>Mentor hilft beim Heilen (noch ${own.mentor}×)</button>` : ''}
     <h3>Geschenke</h3>
+    ${tip('geschenk', 'Ihr habt genug Gunst für ein Geschenk. Gunst gibt es nach jedem Kampftag, für Schwächere etwas mehr.', own.gunst >= cheapest && !own.hunger)}
     <div class="seg">${['heal', 'weapon', 'food'].map(k => `<button class="${d.buy.includes(k) ? 'on' : ''}" data-a="buy" data-v="${k}" ${canBuy(k) ? '' : 'disabled'}>${GIFT[k]} (${gift[k]})</button>`).join('')}</div>
     <h3>Ziel-Distrikt morgen</h3>
     ${seg('mark', [[null, 'Keins'], ...others.map(y => [y.d, esc(y.name)])], d.mark)}
-    ${others.length >= 2 ? `<h3>Bündnis anbieten</h3>
+    ${others.length >= 2 && can('buendnis') ? `${tip('buendnis', 'Bietet einem Distrikt ein Bündnis für den nächsten Tag an. Wer es im Kampf bricht (Verrat), verliert die Hälfte seiner Gunst.')}<h3>Bündnis anbieten</h3>
       ${own.lock > 0 ? '<p class="hint">Nach eurem Verrat seid ihr noch gesperrt.</p>' : seg('allyOffer', [[null, 'Keins'], ...others.map(y => [y.d, esc(y.name)])], d.allyOffer)}` : ''}
-    ${S.allyOffers.length ? `<h3>Angebote an euch</h3>${S.allyOffers.map(o => `<button class="toggle ${d.allyAccept === o.from ? 'on' : ''}" data-a="allyAccept" data-v="${o.from}">${esc(dname(o.from))} (${esc(o.name)}) annehmen</button>`).join('')}` : ''}
+    ${S.allyOffers.length && can('buendnis') ? `<h3>Angebote an euch</h3>${S.allyOffers.map(o => `<button class="toggle ${d.allyAccept === o.from ? 'on' : ''}" data-a="allyAccept" data-v="${o.from}">${esc(dname(o.from))} (${esc(o.name)}) annehmen</button>`).join('')}` : ''}
     ${po ? `<div class="partner ${agreeAll ? 'ok' : 'no'}"><b>${esc(po.name)} hat gewählt:</b>
-      Heilen: ${po.target >= 0 ? esc(x.figs[po.target].name) : 'niemand'} · Ziel: ${po.mark ? esc(dname(po.mark)) : 'keins'} · Bündnis: ${po.allyOffer ? esc(dname(po.allyOffer)) : po.allyAccept ? 'nimmt ' + esc(dname(po.allyAccept)) + ' an' : 'keins'}
+      Heilen: ${po.target >= 0 ? esc(x.figs[po.target].name) : 'niemand'} · Ziel: ${po.mark ? esc(dname(po.mark)) : 'keins'}${allyBoth ? ` · Bündnis: ${po.allyOffer ? esc(dname(po.allyOffer)) : po.allyAccept ? 'nimmt ' + esc(dname(po.allyAccept)) + ' an' : 'keins'}` : ''}
       — ${agreeAll ? 'ihr seid euch einig ✓' : 'noch uneinig'} ${agreeAll ? '' : '<button class="small" data-a="agree">Übernehmen</button>'}</div>` : ''}
     <div class="row"><button data-a="suggest">Vorschlag</button><button class="primary" data-a="send">${S.sent ? 'Abgeschickt ✓' : 'Fertig'}</button></div>
     ${S.sent ? '<p class="hint">Du kannst bis zum Ende der Nacht noch ändern.</p>' : ''}
   </section>`;
 }
 
+// Erstes Match: Nacht ohne eigene Entscheidungen
+function guidedNight(b, x, part) {
+  const who = part && part.connected && part.level >= (S.levels ? S.levels.nacht : 1) ? esc(part.name) : 'Dein Betreuer';
+  return `<section class="card night"><h2>Nacht ${b.day}</h2>
+    <p class="tip">${who} entscheidet heute Nacht für euren Distrikt: wer geheilt wird und was eure Figuren tun. Ab dem nächsten Match entscheidest du selbst.</p>
+    ${standings()}</section>`;
+}
+
 function morningView() {
   const m = S.morning || { fallen: [] };
   return `<section class="card"><h2>Morgen</h2>
     ${m.fallen.length ? m.fallen.map(f => `<p class="gong">🔔 Gongschlag: ${esc(f.name)} (${chip(f.d)}) ist gefallen.</p>`).join('') : '<p>Niemand ist gefallen.</p>'}
+    ${tip('gong', 'Beim Gongschlag fällt eine Figur endgültig. Fallen beide Figuren eines Distrikts, ist er raus.', m.fallen.length > 0)}
     ${m.chute ? `<p>🪂 Ein Airdrop rettet eine Figur von ${chip(m.chute.d)}.</p>` : ''}
     ${standings()}</section>`;
 }
@@ -276,7 +315,29 @@ function endView() {
   return `<section class="card"><h2>${r.winner === (p && p.district) ? 'Gewonnen! 🏆' : 'Match vorbei'}</h2>
     <ol>${order.map(([d]) => `<li>${chip(d)}${d === r.winner ? ' 🏆' : ''}</li>`).join('')}</ol>
     <p>${r.days} Tage</p>
+    ${p && S.levels && p.level < S.levels.nacht ? '<p class="tip">Gut gemacht! Im nächsten Match triffst du die Nacht-Entscheidungen selbst.</p>' : ''}
     <button class="primary" data-a="leave">Zurück zum Start</button></section>`;
+}
+
+// Regel-Lexikon: jederzeit erreichbar, Werte aus der Engine
+function lexView() {
+  const C = E.CFG, g = C.gift, base = C.base;
+  const items = [
+    ['Figuren', `Jeder Distrikt hat zwei Figuren. Nahkampf (●) hat ${base.N.hp} Leben als Grundwert, Fernkampf (▲) ${base.F.hp}, trifft dafür aus größerer Entfernung. Gold-, Silber- und Bronze-Karten sind unterschiedlich stark.`],
+    ['Kampf', `Der Kampf läuft von selbst. Außerhalb des roten Rings verliert eine Figur ${C.edgeDps} Leben pro Sekunde, und der Ring wird kleiner.`],
+    ['Punkte', 'Nach jedem Kampftag: die meisten Punkte für den Distrikt mit dem wenigsten Schaden, dazu je ein Punkt für den meisten Schaden und für jeden K.o.'],
+    ['Heilen und Heilgrenze', `In der Nacht wird eine Figur geheilt. Pro Nacht bekommt sie höchstens ${pct(C.healCap)} ihres Lebens zurück; ab Tag 3 sinkt die Grenze jede Nacht um ${pct(C.healDecay)}. Heilkarten heben sie etwas an.`],
+    [`${pct(C.exhausted)}-Regel`, `Unter ${pct(C.exhausted)} Leben kann eine Figur nicht mehr geheilt werden. Bei 0 ist sie kritisch, kämpft nicht mehr und fällt am Morgen (Gongschlag).`],
+    ['Ausscheiden', 'Fallen beide Figuren eines Distrikts, ist er raus.'],
+    ['Mentor', `Der Mentor verstärkt eine Heilung um ${pct(C.mentorHeal)}, aber nie über die Heilgrenze hinaus. Jeder Distrikt hat ihn zweimal pro Match.`],
+    ['Training', `Eine trainierte Figur hat +${pct(C.train)} Angriff, dafür hat der Distrikt einen Mentor-Einsatz weniger.`],
+    ['Gunst und Geschenke', `Gunst gibt es nach jedem Kampftag, für Schwächere etwas mehr. Geschenke: ${GIFT.food} ${g.food}, ${GIFT.weapon} ${g.weapon}, ${GIFT.heal} ${g.heal} Gunst.`],
+    ['Bündnis und Verrat', 'Ein Bündnis gilt für den nächsten Tag, wenn der andere Distrikt annimmt. Wer es im Kampf bricht, verliert die Hälfte seiner Gunst und kann zwei Nächte lang kein neues Bündnis schließen.'],
+    ['Airdrop', 'Ab Tag 3 kann einmal pro Match ein Airdrop eine Figur in Not retten.'],
+    ['Partner', 'Zwei Spieler in einem Distrikt steuern je eine Figur. Heilziel, Ziel-Distrikt und Bündnis gelten nur, wenn beide dasselbe wählen.'],
+  ];
+  return `<header><span>Regeln</span><button class="small" data-a="lex">Schließen</button></header>
+    <main><section class="card lex">${items.map(([h, t]) => `<h3>${esc(h)}</h3><p>${esc(t)}</p>`).join('')}</section></main>`;
 }
 
 function logView() {

@@ -23,6 +23,11 @@ const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick:
 const MAX_MSG_PER_SEC = 20;
 // So lange darf sich ein Client nach einem Abbruch automatisch neu verbinden (Sekunden)
 const RECONNECT_SEC = 30;
+// Einstieg (Skill onboarding-ladder): ab welchem Level ein Spieler welche Nacht-Entscheidungen selbst trifft
+// Match 1: Betreuer übernimmt die Nacht · ab Match 2: eigene Nacht, Mentor und Training · ab Match 3: Bündnisse · ab Match 4: Klassisch
+const LEVEL = { nacht: 1, mentor: 1, buendnis: 2, klassisch: 3 };
+const LEVEL_MAX = 9;
+const levelOf = v => (Number.isInteger(v) ? Math.min(LEVEL_MAX, Math.max(0, v)) : LEVEL_MAX); // ohne Angabe: erfahren
 
 const Player = schema({
   name: t.string(),
@@ -32,6 +37,7 @@ const Player = schema({
   fig: t.number(),      // Platz im Distrikt (0 oder 1), -1 bis zum Start
   partner: t.string(),  // sessionId des Wunschpartners in der Lobby ('' = keiner); Team nur bei gegenseitiger Wahl
   ready: t.boolean(),   // Eingabe für die laufende Phase abgegeben
+  level: t.number(),    // gespielte Matches laut Client (0 = erstes Match), höchstens LEVEL_MAX
 }, 'Player');
 
 const ArenaState = schema({
@@ -92,7 +98,7 @@ class ArenaRoom extends Room {
     this.setState(new ArenaState());
     this.state.code = this.roomId;
     this.state.phase = 'lobby';
-    this.state.mode = MODES.includes(options.mode) ? options.mode : 'quick';
+    this.state.mode = MODES.includes(options.mode) && (options.mode === 'quick' || levelOf(options.level) >= LEVEL.klassisch) ? options.mode : 'quick';
     this.state.day = 0;
     this.state.deadline = 0;
     this.state.winner = '';
@@ -102,6 +108,7 @@ class ArenaRoom extends Room {
 
     this.onMessage('mode', (client, mode) => {
       if (this.state.phase !== 'lobby' || !this.isHost(client) || !MODES.includes(mode)) return;
+      if (mode === 'classic' && this.state.players.get(client.sessionId).level < LEVEL.klassisch) return;
       this.state.mode = mode;
     });
     // Wunschpartner wählen (sessionId eines anderen Spielers) oder mit '' zurücknehmen
@@ -121,7 +128,7 @@ class ArenaRoom extends Room {
       const pick = cleanPick(this.match, p.district, msg), slots = this.picks[p.district];
       if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
       slots[p.fig] = pick.card;
-      this.train[p.district][p.fig] = pick.train;
+      this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
       p.ready = true;
       this.checkReady();
     });
@@ -129,6 +136,7 @@ class ArenaRoom extends Room {
     this.onMessage('orders', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'nacht' || !p || !this.districtOf(p).alive) return;
+      if (p.level < LEVEL.nacht) return; // erstes Match: der Betreuer entscheidet
       const o = cleanOrders(this.match, p.district, p.fig, msg);
       if (!o) return client.send('rejected', { type: 'orders' });
       this.orders[client.sessionId] = o;
@@ -139,7 +147,7 @@ class ArenaRoom extends Room {
     // Tag: Verrat am Bündnispartner
     this.onMessage('betray', client => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive) return;
+      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || p.level < LEVEL.buendnis) return;
       E.betray(this.match, this.battle, p.district);
     });
   }
@@ -164,6 +172,7 @@ class ArenaRoom extends Room {
   }
 
   onJoin(client, options, auth) {
+    client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
     if (auth.rejoin) return this.rejoin(client, auth.rejoin);
     const p = new Player();
     p.name = auth.name;
@@ -173,6 +182,7 @@ class ArenaRoom extends Room {
     p.fig = -1;
     p.partner = '';
     p.ready = false;
+    p.level = levelOf(options && options.level);
     this.state.players.set(client.sessionId, p);
   }
 
@@ -191,6 +201,7 @@ class ArenaRoom extends Room {
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
     p.connected = true;
+    client.send('levels', LEVEL);
     this.resync(client);
   }
   // Wiedereinstieg per Name: Platz (Distrikt, Figur, Host) auf die neue Verbindung umziehen
@@ -200,7 +211,7 @@ class ArenaRoom extends Room {
     delete this.pending[oldId];
     if (wait && wait.reject) wait.reject(); // alte automatische Rückkehr abbrechen
     const p = new Player();
-    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready']) p[k] = old[k];
+    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready', 'level']) p[k] = old[k];
     p.connected = true;
     this.state.players.delete(oldId);
     this.state.players.set(sid, p);
@@ -273,7 +284,7 @@ class ArenaRoom extends Room {
   checkReady() {
     const ph = this.state.phase;
     if (ph !== 'auswahl' && ph !== 'nacht') return;
-    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.districtOf(p).alive));
+    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.decides(p)));
     if (need.length && need.every(p => p.ready)) this.endPhase(ph);
   }
 
@@ -323,9 +334,13 @@ class ArenaRoom extends Room {
     this.sendBoards({ dayResult: this.dayResult });
   }
 
+  // Trifft dieser Spieler heute Nacht selbst Entscheidungen?
+  decides(p) { return p.connected && p.level >= LEVEL.nacht && this.districtOf(p).alive; }
   startNight() {
     this.orders = {};
-    this.setPhase('nacht', TIMING.nacht, () => this.endNight());
+    // Entscheidet niemand selbst (nur Neulinge), ist die Nacht nur eine kurze Anzeige
+    const anyone = [...this.state.players.values()].some(p => this.decides(p));
+    this.setPhase('nacht', anyone ? TIMING.nacht : TIMING.bilanz, () => this.endNight());
     this.sendBoards();
   }
   endNight() {
@@ -334,8 +349,13 @@ class ArenaRoom extends Room {
       const seat = this.seatOf[x.d]; if (!seat) continue;
       const parts = [0, 1].map(fig => {
         const id = seat[fig], p = id && this.state.players.get(id);
-        return { fig, o: p && p.connected ? this.orders[id] || null : null };
+        return { fig, p, o: p && p.connected ? this.orders[id] || null : null };
       });
+      // Wer Bündnisse noch nicht kennt, schließt sich der Wahl des Partners an (sonst blockiert die Einigungsregel)
+      const lead = parts.find(x => x.o && x.p.level >= LEVEL.buendnis);
+      for (const x of parts) if (x.o && x.p.level < LEVEL.buendnis) {
+        x.o = { ...x.o, allyOffer: lead ? lead.o.allyOffer : null, allyAccept: lead ? lead.o.allyAccept : null };
+      }
       const o = E.mergeOrders(m, x.d, parts);
       if (o) ordersBy[x.d] = o;
     }
@@ -393,4 +413,4 @@ class ArenaRoom extends Room {
   }
 }
 
-module.exports = { ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };
+module.exports = { LEVEL, ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };
