@@ -3,9 +3,29 @@
 // Bewegung wird zwischen zwei Snapshots interpoliert; angezeigt wird DELAY ms in der Vergangenheit.
 import { COLORS } from './texts.js';
 
-const DELAY = 150;       // ms Puffer, damit immer zwei Snapshots zum Interpolieren da sind
+export const DELAY = 150; // ms Puffer, damit immer zwei Snapshots zum Interpolieren da sind
 const WORLD = 5.4;       // sichtbarer Radius in Spiel-Einheiten (Arena-Radius 5 + Rand)
-const FLAG = { stun: 1, slow: 2, poison: 4, camo: 8, kritisch: 16 };
+export const FLAG = { stun: 1, slow: 2, poison: 4, camo: 8, kritisch: 16 };
+export const FX_LIFE = { line: 180, txt: 1400, num: 800 };
+
+// Zwei Snapshots um den Anzeigezeitpunkt (now - DELAY) suchen und linear überblenden (für 2D und 3D)
+export function sampleSnaps(s, now) {
+  if (!s.length) return null;
+  const t = now - DELAY;
+  if (t <= s[0].at || s.length === 1) return s[0];
+  for (let i = s.length - 1; i > 0; i--) {
+    const a = s[i - 1], b = s[i];
+    if (t >= a.at) {
+      if (t >= b.at) return b;
+      const k = (t - a.at) / (b.at - a.at);
+      return { r: a.r + (b.r - a.r) * k, f: b.f.map((row, j) => {
+        const p = a.f[j] || row;
+        return [p[0] + (row[0] - p[0]) * k, p[1] + (row[1] - p[1]) * k, p[2] + (row[2] - p[2]) * k, row[3], row[4]];
+      }) };
+    }
+  }
+  return s[s.length - 1];
+}
 
 export class Arena {
   constructor(canvas) {
@@ -18,31 +38,13 @@ export class Arena {
     this.snaps.push({ ...snap, at });
     if (this.snaps.length > 40) this.snaps.shift();
     for (const e of snap.fx) {
-      const life = e.k === 'line' ? 180 : e.k === 'txt' ? 1400 : 800;
-      this.fx.push({ ...e, at: at + DELAY, life });
+      this.fx.push({ ...e, at: at + DELAY, life: FX_LIFE[e.k] || 800 });
     }
   }
   start() { if (!this.running) { this.running = true; requestAnimationFrame(t => this.frame(t)); } }
   stop() { this.running = false; }
 
-  // Zwei Snapshots um den Anzeigezeitpunkt suchen und linear überblenden
-  sample(now) {
-    const s = this.snaps; if (!s.length) return null;
-    const t = now - DELAY;
-    if (t <= s[0].at || s.length === 1) return s[0];
-    for (let i = s.length - 1; i > 0; i--) {
-      const a = s[i - 1], b = s[i];
-      if (t >= a.at) {
-        if (t >= b.at) return b;
-        const k = (t - a.at) / (b.at - a.at);
-        return { r: a.r + (b.r - a.r) * k, f: b.f.map((row, j) => {
-          const p = a.f[j] || row;
-          return [p[0] + (row[0] - p[0]) * k, p[1] + (row[1] - p[1]) * k, p[2] + (row[2] - p[2]) * k, row[3], row[4]];
-        }) };
-      }
-    }
-    return s[s.length - 1];
-  }
+  sample(now) { return sampleSnaps(this.snaps, now); }
 
   frame(now) {
     if (!this.running) return;

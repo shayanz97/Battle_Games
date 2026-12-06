@@ -22,7 +22,8 @@
     "@colyseus/core": "^0.18.30",
     "@colyseus/schema": "^5.0.52",
     "@colyseus/sdk": "^0.18.10",
-    "@colyseus/ws-transport": "^0.18.5"
+    "@colyseus/ws-transport": "^0.18.5",
+    "three": "^0.187.0"
   },
   "main": "server/index.js",
   "devDependencies": {

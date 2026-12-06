@@ -24,6 +24,18 @@ const S = {
   fb: false, fbState: '', // Feedback-Fenster offen · '' | 'senden' | 'danke' | 'fehler'
 };
 let arena = null;
+// 3D-Kampfanzeige (three.js) wird nachgeladen; ohne WebGL oder mit ?view=2d bleibt die 2D-Ansicht
+let Arena3D = null, load3d = null;
+const want3d = new URLSearchParams(location.search).get('view') !== '2d';
+function preload3d() {
+  if (!want3d || load3d) return;
+  load3d = import('./arena3d.js').then(m => { if (m.webglOk()) Arena3D = m.Arena3D; }).catch(() => {});
+}
+function makeArena() {
+  const cv = document.getElementById('arena'), ov = document.getElementById('fxlayer');
+  if (Arena3D) { try { return new Arena3D(cv, ov); } catch { /* WebGL nicht verfügbar */ } }
+  return new Arena(cv);
+}
 
 // Zustand erst verwenden, wenn der Server ihn geschickt hat (direkt nach dem Beitritt ist er noch leer)
 const st = () => (S.room && S.room.state && S.room.state.players && S.room.state.phase ? S.room.state : null);
@@ -60,6 +72,7 @@ const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(d
 // ---------- Verbindung ----------
 function attach(room) {
   S.room = room; S.error = '';
+  preload3d();
   room.onStateChange(() => render());
   room.onMessage('started', () => {});
   room.onMessage('levels', l => { S.levels = l; render(); });
@@ -174,9 +187,10 @@ function render() {
   app.innerHTML = (s ? header() : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${view()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
   if (phase === 'tag') {
     const p = me();
-    arena = new Arena(document.getElementById('arena'));
+    arena = makeArena();
     if (S.day) arena.setDay(S.day, p && p.district + p.fig);
     arena.start();
+    document.getElementById('side').innerHTML = tagSide();
   }
 }
 function header() {
@@ -243,14 +257,14 @@ function pickView() {
 }
 
 function tagView() {
-  return `<section class="tag"><canvas id="arena"></canvas><div id="side">${tagSide()}</div></section>`;
+  return `<section class="tag"><div class="stage"><canvas id="arena"></canvas><div id="fxlayer"></div></div><div id="side">${tagSide()}</div></section>`;
 }
 function tagSide() {
   const d = S.day, p = me(); if (!d) return '';
   const ev = d.event ? EVENT[d.event.id] || d.event.id : '', ally = p && d.allies[p.district];
-  return `${tip('tag', 'Der Kampf läuft von selbst. Deine Figur ist weiß umrandet. Außerhalb des roten Rings verliert man Leben, und der Ring wird kleiner.')}
+  return `${tip('tag', 'Der Kampf läuft von selbst. Deine Figur ist weiß markiert. Außerhalb des roten Rings verliert man Leben, und der Ring wird kleiner.')}
     <p class="banner">${d.finale ? 'Finale! ' : ''}${esc(ev)}${d.event && d.event.target ? ' – trifft ' + chip(d.event.target) : ''}</p>
-    <p class="legend">● Nahkampf ▲ Fernkampf · weiß umrandet: deine Figur</p>
+    <p class="legend">${arena && arena.is3d ? 'Säule mit Schild: Nahkampf · Spitze mit Bogen: Fernkampf · weißer Ring: deine Figur' : '● Nahkampf ▲ Fernkampf · weiß umrandet: deine Figur'}</p>
     ${ally ? `<p>Bündnis mit ${chip(ally)}</p>${can('buendnis') ? '<button class="danger" data-a="betray">Verrat!</button>' : ''}` : ''}`;
 }
 

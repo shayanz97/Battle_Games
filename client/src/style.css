@@ -62,3 +62,17 @@ p.tip { margin: 10px 0; }
 .lex p { margin: 0; color: #cfd3dc; line-height: 1.4; }
 .stand td:nth-child(2) { white-space: nowrap; }
 textarea { width: 100%; box-sizing: border-box; background: #11151c; color: #eef; border: 1px solid #3a4150; border-radius: 10px; padding: 10px; font: inherit; margin: 8px 0; resize: vertical; }
+
+/* 3D-Kampfanzeige: Schadenszahlen als HTML über dem Bild */
+.stage { position: relative; }
+#fxlayer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: 14px; }
+.fx-num, .fx-txt { position: absolute; transform: translate(-50%, -50%); font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 2px #000; animation: rise 800ms ease-out forwards; white-space: nowrap; }
+.fx-num { color: #fff; font-size: 13px; }
+.fx-txt { color: #ffd54a; font-size: 13px; }
+@keyframes rise { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -26px; } }
+
+/* Kopfzeile auf schmalen Handys einzeilig halten */
+header { flex-wrap: nowrap; gap: 8px; }
+header > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+header .lexbtn { margin-left: 0; padding: 4px 8px; min-width: 30px; flex: none; }
+header .chip { flex: none; }

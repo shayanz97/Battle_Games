@@ -30,7 +30,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 ## 3. Online (20.–23.12.)
 | # | Schritt | Fertig, wenn … |
 |---|---|---|
-| 3.1 | Low-Poly-3D mit three.js einbauen | Läuft flüssig auf Mittelklasse-Handy |
+| 3.1 | 🟡 Low-Poly-3D mit three.js einbauen (gebaut; Messung auf echtem Mittelklasse-Handy steht aus) | Läuft flüssig auf Mittelklasse-Handy |
 | 3.2 | Deploy auf VPS (Skill `deploy-vps`): systemd-Dienst, Caddy, HTTPS | Seite über Beta-Domain erreichbar; **vorher Jason fragen** |
 | 3.3 | Pflicht-Tests: 4 und 8 Clients, beide Modi, Abbruch, Determinismus | Alle grün |
 | 3.4 | Testrunde mit 2–3 Freunden | Link funktioniert, Feedback gesammelt |

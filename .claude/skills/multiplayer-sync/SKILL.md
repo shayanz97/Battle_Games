@@ -71,7 +71,8 @@ Umgesetzt (seit 2026-12-06):
 - Vite; `npm run dev` startet Server + Client (Port 5173), `npm run build` baut nach `client/dist`.
 - Der Client zeigt nur an: Bildschirm = `state.phase`, Daten aus `offers`, `board`, `day`, `snap`, `result`. Die Engine wird nur für Konstanten gelesen (Preise, Namen).
 - Engine-Import: im Entwicklungsmodus setzt sie `window.ArenaEngine`, im Build ist sie ein CommonJS-Modul → `window.ArenaEngine || Engine.default`.
-- Kampf: `client/src/arena.js`, Anzeige 150 ms in der Vergangenheit, Interpolation zwischen zwei Snapshots.
+- Kampf: `client/src/arena3d.js` (Low-Poly-3D, three.js, wird beim Betreten eines Raums nachgeladen), Ersatz ohne WebGL oder mit `?view=2d`: `client/src/arena.js` (2D). Beide zeigen 150 ms in der Vergangenheit und interpolieren mit `sampleSnaps`.
+- 3D: alle Modelle im Code, Schadenszahlen als HTML (`#fxlayer`), Auflösung sinkt automatisch, wenn ein Bild länger als 24 ms braucht. Messwerte in `window.__arenaStats` (fps-Grundlage, Zeichenaufrufe, Dreiecke). Beim Verlassen des Kampfs wird der WebGL-Kontext freigegeben (Browser erlauben nur wenige).
 - Browser-Test: `npm run e2e` (2 Handy-Browser spielen ein Match, Server mit `BG_FAST=1`). Port 2567 und 4173 müssen frei sein. Bei Fehler: `fehler-*.png` und Seitentext in `E2E_SHOTS`.
 
 ## Statistik und Feedback (`server/stats.js`)

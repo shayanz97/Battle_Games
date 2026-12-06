@@ -35,7 +35,7 @@ async function waitHttp(url, ms = 20000) {
       const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
       const page = await ctx.newPage();
       page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
-      page.on('console', m => { if (m.type() === 'error') errors.push(`${name}: ${m.text()}`); });
+      page.on('console', m => { if (m.type() === 'error' || /WebGL context/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
       await page.goto(WEB);
       return page;
     };
