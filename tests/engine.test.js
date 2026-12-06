@@ -33,6 +33,17 @@ test('validPicks: zwei verschiedene Karten aus dem eigenen Angebot', () => {
   assert.ok(!E.validPicks(m, 'erz', [off[0]]), 'nur eine Karte');
 });
 
+test('fillPicks: ergänzt fehlende Karten aus dem Angebot, gewählte bleiben', () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    const m = E.newMatch({ seed }), off = m.offers.sal;
+    const both = E.fillPicks(m, 'sal', [off[2], off[0]]);
+    assert.deepStrictEqual(both, [off[2], off[0]]);
+    const a = E.fillPicks(m, 'sal', [off[1], null]), b = E.fillPicks(m, 'sal', [null, off[3]]), c = E.fillPicks(m, 'sal', [null, null]);
+    assert.strictEqual(a[0], off[1]); assert.strictEqual(b[1], off[3]);
+    for (const p of [a, b, c]) assert.ok(E.validPicks(m, 'sal', p), 'gültige Wahl: ' + p);
+  }
+});
+
 test('mergeOrders: einig beim Heilziel → gilt; uneinig → keine Heilung', () => {
   const m = toNight({ seed: 11, humans: ['erz'] });
   const p0 = { target: 1, act: { 0: 'partner' }, mark: 'gru' }, p1 = { target: 1, act: { 1: 'rest' }, mark: 'gru' };

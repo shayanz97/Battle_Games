@@ -82,17 +82,36 @@ function makeOffers(rng) {
   }
   return { offers, template: { slots, neutral: neutral.id } };
 }
-function botPick(rng, offer) {
+// Wie gut passen zwei Karten zusammen (Bot-Sicht)
+function pairScore(a, b, rng) {
   const v = { G: 3, S: 2, B: 1.6 };
+  let s = v[a.tier] + v[b.tier] + rng() * 0.8;
+  if (HEAL_SKILLS[a.night] || HEAL_SKILLS[b.night]) s += 0.8;
+  if (a.role !== b.role) s += 0.3;
+  return s;
+}
+function botPick(rng, offer) {
   let best = null, bs = -1;
   for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
-    const a = CARD[offer[i]], b = CARD[offer[j]];
-    let s = v[a.tier] + v[b.tier] + rng() * 0.8;
-    if (HEAL_SKILLS[a.night] || HEAL_SKILLS[b.night]) s += 0.8;
-    if (a.role !== b.role) s += 0.3;
+    const s = pairScore(CARD[offer[i]], CARD[offer[j]], rng);
     if (s > bs) { bs = s; best = [offer[i], offer[j]]; }
   }
   return best;
+}
+// Mehrspieler: fehlende Karten eines Distrikts ergänzen. chosen = [Karte für Figur 0, Karte für Figur 1], null = fehlt.
+// Fehlt eine Karte, wählt ein Bot die beste Ergänzung zur gewählten; fehlen beide, wählt er wie botPick.
+function fillPicks(m, d, chosen) {
+  const offer = m.offers[d], [c0, c1] = chosen;
+  if (c0 && c1) return [c0, c1];
+  if (!c0 && !c1) return botPick(m.rng, offer);
+  const fixed = c0 || c1;
+  let best = null, bs = -1;
+  for (const id of offer) {
+    if (id === fixed) continue;
+    const s = pairScore(CARD[fixed], CARD[id], m.rng);
+    if (s > bs) { bs = s; best = id; }
+  }
+  return c0 ? [c0, best] : [best, c1];
 }
 
 /* ---------- Match aufsetzen ---------- */
@@ -551,6 +570,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,5 +1,8 @@
 // Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Match und ist der einzige Ort, an dem gerechnet wird.
-// Schritt 1.5: Lobby mit 4-stelligem Raum-Code, Namen, Partnerwahl, Host, Start. Phasen des Matches folgen in Schritt 1.6.
+// Lobby mit 4-stelligem Raum-Code, Namen, Partnerwahl, Host, Start (Schritt 1.5).
+// Phasen in der Reihenfolge der Engine (Schritt 1.6):
+//   auswahl → tag → bilanz → nacht → morgen → tag → … → ende
+// Snapshots während des Tages folgen in Schritt 2.1, Wiedereinstieg in Schritt 2.3.
 const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
@@ -7,6 +10,11 @@ const E = require('../engine/arena-engine.js');
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
 const MODES = ['quick', 'classic'];
+// Phasenlängen in ms. Dieselben Zeiten rechnet die Engine in m.durationSec (scoreDay).
+// tick = echte Zeit pro stepDay (CFG.dt = 0,1 s Spielzeit), steps = Kampfschritte pro tick (1 = Echtzeit).
+// Tests verkürzen die Zeiten und erhöhen steps (Zeitraffer); die Colyseus-Uhr löst nur etwa 50 ms auf.
+const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
+const ORDER_KEYS = ['target', 'act', 'mentor', 'buy', 'mark', 'allyOffer', 'allyAccept', 'rush'];
 
 const Player = schema({
   name: t.string(),
@@ -15,12 +23,16 @@ const Player = schema({
   district: t.string(), // leer bis zum Start, dann 'erz' | 'gru' | 'sal' | 'fun'
   fig: t.number(),      // Platz im Distrikt (0 oder 1), -1 bis zum Start
   partner: t.string(),  // sessionId des Wunschpartners in der Lobby ('' = keiner); Team nur bei gegenseitiger Wahl
+  ready: t.boolean(),   // Eingabe für die laufende Phase abgegeben
 }, 'Player');
 
 const ArenaState = schema({
   code: t.string(),
-  phase: t.string(),    // 'lobby' → 'auswahl' → … (Schritt 1.6)
+  phase: t.string(),    // 'lobby' | 'auswahl' | 'tag' | 'bilanz' | 'nacht' | 'morgen' | 'ende'
   mode: t.string(),     // 'quick' | 'classic'
+  day: t.number(),
+  deadline: t.number(), // Ende der Phase (Server-Zeit in ms), 0 = ohne Zeitlimit
+  winner: t.string(),   // Sieger-Distrikt, sobald das Match zu Ende ist
   players: t.map(Player),
 }, 'ArenaState');
 
@@ -72,7 +84,11 @@ class ArenaRoom extends Room {
     this.state.code = this.roomId;
     this.state.phase = 'lobby';
     this.state.mode = MODES.includes(options.mode) ? options.mode : 'quick';
+    this.state.day = 0;
+    this.state.deadline = 0;
+    this.state.winner = '';
     this.match = null;
+    this.phaseLog = ['lobby'];
 
     this.onMessage('mode', (client, mode) => {
       if (this.state.phase !== 'lobby' || !this.isHost(client) || !MODES.includes(mode)) return;
@@ -87,6 +103,31 @@ class ArenaRoom extends Room {
     this.onMessage('start', client => {
       if (this.state.phase !== 'lobby' || !this.isHost(client)) return;
       this.startMatch();
+    });
+    // Auswahl: jeder Spieler wählt eine Karte für seine Figur und ob sie trainiert wird
+    this.onMessage('pick', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'auswahl' || !p || !msg || typeof msg.card !== 'string') return;
+      const slots = this.picks[p.district], other = slots[1 - p.fig];
+      if (!this.match.offers[p.district].includes(msg.card) || msg.card === other) return client.send('rejected', { type: 'pick' });
+      slots[p.fig] = msg.card;
+      this.train[p.district][p.fig] = msg.train === true;
+      p.ready = true;
+      this.checkReady();
+    });
+    // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
+    this.onMessage('orders', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'nacht' || !p || !msg || typeof msg !== 'object') return;
+      this.orders[client.sessionId] = Object.fromEntries(ORDER_KEYS.filter(k => k in msg).map(k => [k, msg[k]]));
+      p.ready = true;
+      this.checkReady();
+    });
+    // Tag: Verrat am Bündnispartner
+    this.onMessage('betray', client => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'tag' || !p || !this.battle) return;
+      E.betray(this.match, this.battle, p.district);
     });
   }
 
@@ -107,6 +148,7 @@ class ArenaRoom extends Room {
     p.district = '';
     p.fig = -1;
     p.partner = '';
+    p.ready = false;
     this.state.players.set(client.sessionId, p);
   }
 
@@ -119,10 +161,15 @@ class ArenaRoom extends Room {
       if (p.host) { const next = this.state.players.values().next().value; if (next) next.host = true; }
     } else {
       p.connected = false; // Bot übernimmt, Wiedereinstieg folgt in Schritt 2.3
+      this.checkReady();
     }
   }
 
-  onDispose() { usedCodes.delete(this.roomId); }
+  onDispose() {
+    usedCodes.delete(this.roomId);
+    if (this.timer) this.timer.clear();
+    if (this.tickTimer) this.tickTimer.clear();
+  }
 
   isHost(client) { const p = this.state.players.get(client.sessionId); return !!(p && p.host); }
 
@@ -131,14 +178,114 @@ class ArenaRoom extends Room {
     const ids = [...this.state.players.keys()];
     const partnerOf = Object.fromEntries(ids.map(id => [id, this.state.players.get(id).partner]));
     const seats = assignSeats(ids, partnerOf, E.makeRng(seed));
-    ids.forEach(id => { const p = this.state.players.get(id); p.district = seats[id].district; p.fig = seats[id].fig; });
-    const humans = [...new Set(ids.map(id => seats[id].district))];
-    this.match = E.newMatch({ seed, mode: this.state.mode, humans });
+    this.seatOf = {};
+    ids.forEach(id => {
+      const p = this.state.players.get(id), st = seats[id];
+      p.district = st.district; p.fig = st.fig;
+      (this.seatOf[st.district] = this.seatOf[st.district] || [null, null])[st.fig] = id;
+    });
+    this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
     this.seed = seed;
     this.lock();
-    this.state.phase = 'auswahl';
     this.broadcast('started', { seed });
+    this.startAuswahl();
+  }
+
+  // ---------- Phasen ----------
+  setPhase(phase, ms, next) {
+    if (this.timer) this.timer.clear();
+    this.timer = null; this.next = next;
+    this.state.phase = phase;
+    this.phaseLog.push(phase);
+    this.state.deadline = ms ? Date.now() + ms : 0;
+    for (const p of this.state.players.values()) p.ready = false;
+    if (ms) this.timer = this.clock.setTimeout(() => this.endPhase(phase), ms);
+  }
+  endPhase(phase) {
+    if (this.state.phase !== phase || !this.next) return;
+    const next = this.next; this.next = null;
+    if (this.timer) { this.timer.clear(); this.timer = null; }
+    next();
+  }
+  // Haben alle verbundenen Spieler, die in dieser Phase etwas eingeben können, abgegeben? Dann sofort weiter.
+  checkReady() {
+    const ph = this.state.phase;
+    if (ph !== 'auswahl' && ph !== 'nacht') return;
+    const m = this.match, need = [...this.state.players.values()].filter(p => p.connected &&
+      (ph === 'auswahl' || m.districts.find(x => x.d === p.district).alive));
+    if (need.length && need.every(p => p.ready)) this.endPhase(ph);
+  }
+
+  startAuswahl() {
+    const m = this.match;
+    this.picks = {}; this.train = {};
+    for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; }
+    this.setPhase('auswahl', TIMING.auswahl, () => this.endAuswahl());
+    for (const c of this.clients) {
+      const p = this.state.players.get(c.sessionId); if (!p) continue;
+      const offer = m.offers[p.district];
+      c.send('offers', { district: p.district, fig: p.fig, cards: offer.map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
+    }
+  }
+  endAuswahl() {
+    const m = this.match;
+    for (const d of Object.keys(this.seatOf)) {
+      const picks = E.fillPicks(m, d, this.picks[d]);
+      // Training nur für Figuren, die ein Mensch selbst gewählt hat; Zeit abgelaufen → Bot-Wahl ohne Training
+      const train = [0, 1].filter(i => this.picks[d][i] && this.train[d][i]);
+      E.setPicks(m, d, picks, train);
+    }
+    this.startDay();
+  }
+
+  startDay() {
+    const m = this.match;
+    this.battle = E.setupDay(m);
+    this.state.day = m.day;
+    this.setPhase('tag', 0, () => this.endDay());
+    this.tickTimer = this.clock.setInterval(() => {
+      for (let i = 0; i < TIMING.steps && !this.battle.done; i++) E.stepDay(m, this.battle);
+      if (this.battle.done) { this.tickTimer.clear(); this.tickTimer = null; this.endPhase('tag'); }
+    }, TIMING.tick);
+  }
+  endDay() {
+    const m = this.match, b = this.battle;
+    this.dayResult = E.scoreDay(m, b);
+    if (b.finale) E.finaleEnd(m);
+    this.setPhase('bilanz', TIMING.bilanz, () => (m.ended ? this.finish() : this.startNight()));
+  }
+
+  startNight() {
+    this.orders = {};
+    this.setPhase('nacht', TIMING.nacht, () => this.endNight());
+  }
+  endNight() {
+    const m = this.match, ordersBy = {};
+    for (const x of E.aliveDistricts(m)) {
+      const seat = this.seatOf[x.d]; if (!seat) continue;
+      const parts = [0, 1].map(fig => {
+        const id = seat[fig], p = id && this.state.players.get(id);
+        return { fig, o: p && p.connected ? this.orders[id] || null : null };
+      });
+      const o = E.mergeOrders(m, x.d, parts);
+      if (o) ordersBy[x.d] = o;
+    }
+    this.nightResult = E.night(m, ordersBy);
+    this.startMorning();
+  }
+
+  startMorning() {
+    const m = this.match;
+    this.fallen = E.morning(m);
+    this.setPhase('morgen', TIMING.morgen, () => (m.ended ? this.finish() : this.startDay()));
+  }
+
+  finish() {
+    const m = this.match;
+    this.setPhase('ende', 0, null);
+    this.state.winner = m.winner ? m.winner.d : '';
+    this.broadcast('result', { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day });
   }
 }
 
-module.exports = { ArenaRoom, assignSeats, cleanName, MAX_PLAYERS };
+module.exports = { ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };

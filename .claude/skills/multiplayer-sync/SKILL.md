@@ -13,6 +13,10 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 - Lobby-Zustand per Colyseus-Schema: `code`, `phase`, `mode`, `players` (Name, Host, verbunden, Distrikt, Platz).
 - Nachrichten an den Server: `partner` (sessionId des Wunschpartners oder `''`), `mode` (nur Host, in der Lobby), `start` (nur Host). Server schickt `started`.
 - Plätze beim Start (`assignSeats`): Gegenseitig gewählte Partner teilen sich einen Distrikt, alle anderen spielen allein; reichen die 4 Distrikte nicht, werden Spieler ohne Partner zufällig zu zweit zusammengelegt. Distrikte werden zufällig zugeteilt.
+- Phasen (`state.phase`) in der Reihenfolge der Engine: `auswahl` (30 s) → `tag` (bis `stepDay` fertig, 1 Schritt alle 100 ms) → `bilanz` (8 s) → `nacht` (30 s) → `morgen` (5 s) → `tag` … → `ende`. Zeiten in `TIMING` (`server/arena-room.js`), dieselben wie in `m.durationSec`. `state.deadline` = Phasenende (ms), `state.day`, `state.winner`.
+- Auswahl: Server schickt jedem Spieler `offers` (4 Karten mit Werten). Spieler schickt `pick` `{ card, train }`; Karte des Partners → `rejected`. Fehlende Karten ergänzt `fillPicks` (Bot), Training nur für selbst gewählte Figuren.
+- Nacht: Spieler schickt `orders` (Format wie `botOrders`), am Ende `mergeOrders` je Distrikt → `night()`. Tag: `betray`.
+- Haben alle verbundenen Spieler abgegeben (`ready`), endet Auswahl bzw. Nacht sofort. Ende: Server schickt `result` `{ winner, places, days }`.
 - Start: `npm start` (Port `PORT`, Standard 2567, nur 127.0.0.1). Tests: `npm test`.
 
 ## Raum-Ablauf
