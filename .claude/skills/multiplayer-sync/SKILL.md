@@ -36,6 +36,13 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 - Änderungen in der Engine machen, nicht im Server um sie herum bauen. Danach `npm test` und `balancing-sim` laufen lassen – Bot-Matches dürfen sich nicht verändern.
 
 ## Was an Clients geht
+Umgesetzt in `server/views.js` (seit 2026-12-06):
+- `board` bei jedem Phasenwechsel, an jeden Spieler einzeln: `phase`, `day`, `districts` (öffentlich: Punkte, lebt, Platz, Bündnis, Figuren mit Leben/Zustand), `own` (privat: Gunst, Mentor, Sperre, Ziel; in der Nacht zusätzlich `capPct` und `suggest` = Bot-Vorschlag), `log` (neue Zeilen). Je Phase zusätzlich: `bilanz` → `dayResult`, `morgen` → `fallen` (Gongschlag), `chute` (Airdrop), `allyBy`; `ende` → `winner`, `places`.
+- `day` zu Tagesbeginn: `figs` (Schlüssel `k` = Distrikt + Index, z. B. `erz0`), `event`, `finale`, `allies`, `radius`.
+- `snap` alle 100 ms: `t`, `r` (Radius), `f` = je Figur `[x, y, Leben, Schild, Bits]` in der Reihenfolge von `day.figs` (Bits: 1 betäubt, 2 verlangsamt, 4 vergiftet, 8 getarnt, 16 kritisch), `fx` = neue Effekte. Gemessen: Ø 222 Bytes, max. 1000 Bytes → Ø 2,2 kB/s pro Spieler.
+- Nacht live: `partnerOrders` an den Partner (Heilziel, Ziel-Distrikt, Bündnis), `allyOffer` an die Spieler des angefragten Distrikts.
+
+Ursprüngliche Vorgaben:
 - Während des Tages: alle 100 ms ein kompakter Snapshot (Position, Leben, Zustand, Schild je Figur, Radius, Effekte). Nicht das ganze `m`-Objekt senden (enthält Funktionen und Zirkelbezüge wie `weapon.holder`).
 - Zwischen Phasen: Phase, Restzeit, Punkte, Gunst, Bündnisse, Log-Zeilen.
 - Clients interpolieren zwischen Snapshots für flüssige Bewegung.

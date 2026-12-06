@@ -2,10 +2,12 @@
 // Lobby mit 4-stelligem Raum-Code, Namen, Partnerwahl, Host, Start (Schritt 1.5).
 // Phasen in der Reihenfolge der Engine (Schritt 1.6):
 //   auswahl → tag → bilanz → nacht → morgen → tag → … → ende
-// Snapshots während des Tages folgen in Schritt 2.1, Wiedereinstieg in Schritt 2.3.
+// Nachrichten an Clients (Schritt 2.1, siehe views.js): board bei jedem Phasenwechsel, day + snap im Kampf.
+// Wiedereinstieg folgt in Schritt 2.3.
 const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
+const V = require('./views.js');
 
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
@@ -119,8 +121,9 @@ class ArenaRoom extends Room {
     this.onMessage('orders', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'nacht' || !p || !msg || typeof msg !== 'object') return;
-      this.orders[client.sessionId] = Object.fromEntries(ORDER_KEYS.filter(k => k in msg).map(k => [k, msg[k]]));
+      const o = this.orders[client.sessionId] = Object.fromEntries(ORDER_KEYS.filter(k => k in msg).map(k => [k, msg[k]]));
       p.ready = true;
+      this.sendLiveNight(client.sessionId, p, o);
       this.checkReady();
     });
     // Tag: Verrat am Bündnispartner
@@ -221,6 +224,7 @@ class ArenaRoom extends Room {
     this.picks = {}; this.train = {};
     for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; }
     this.setPhase('auswahl', TIMING.auswahl, () => this.endAuswahl());
+    this.sendBoards();
     for (const c of this.clients) {
       const p = this.state.players.get(c.sessionId); if (!p) continue;
       const offer = m.offers[p.district];
@@ -240,12 +244,17 @@ class ArenaRoom extends Room {
 
   startDay() {
     const m = this.match;
-    this.battle = E.setupDay(m);
+    const b = this.battle = E.setupDay(m);
+    b.vis = true; // Anzeige-Effekte (Treffer, Schaden) erzeugen; ändert keine Regeln und keinen Zufall
     this.state.day = m.day;
     this.setPhase('tag', 0, () => this.endDay());
+    this.sendBoards();
+    this.broadcast('day', V.dayInfo(m, b));
+    const sent = new WeakSet();
     this.tickTimer = this.clock.setInterval(() => {
-      for (let i = 0; i < TIMING.steps && !this.battle.done; i++) E.stepDay(m, this.battle);
-      if (this.battle.done) { this.tickTimer.clear(); this.tickTimer = null; this.endPhase('tag'); }
+      for (let i = 0; i < TIMING.steps && !b.done; i++) E.stepDay(m, b);
+      this.broadcast('snap', V.snapshot(b, sent));
+      if (b.done) { this.tickTimer.clear(); this.tickTimer = null; this.endPhase('tag'); }
     }, TIMING.tick);
   }
   endDay() {
@@ -253,11 +262,13 @@ class ArenaRoom extends Room {
     this.dayResult = E.scoreDay(m, b);
     if (b.finale) E.finaleEnd(m);
     this.setPhase('bilanz', TIMING.bilanz, () => (m.ended ? this.finish() : this.startNight()));
+    this.sendBoards({ dayResult: this.dayResult });
   }
 
   startNight() {
     this.orders = {};
     this.setPhase('nacht', TIMING.nacht, () => this.endNight());
+    this.sendBoards();
   }
   endNight() {
     const m = this.match, ordersBy = {};
@@ -278,13 +289,40 @@ class ArenaRoom extends Room {
     const m = this.match;
     this.fallen = E.morning(m);
     this.setPhase('morgen', TIMING.morgen, () => (m.ended ? this.finish() : this.startDay()));
+    const nr = this.nightResult || {};
+    this.sendBoards({
+      fallen: this.fallen.map(f => ({ k: V.figKey(m, f), d: f.d, name: f.c.name })), // Gongschlag
+      chute: nr.chute ? { d: nr.chute.d, k: V.figKey(m, nr.chute.fig) } : null,    // Airdrop
+      allyBy: nr.allyBy || {},
+    });
   }
 
   finish() {
     const m = this.match;
     this.setPhase('ende', 0, null);
     this.state.winner = m.winner ? m.winner.d : '';
-    this.broadcast('result', { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day });
+    const result = { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day };
+    this.sendBoards(result);
+    this.broadcast('result', result);
+  }
+
+  // ---------- Nachrichten an Clients ----------
+  // board an jeden Spieler einzeln (privater Teil nur für den eigenen Distrikt), mit neuen Log-Zeilen
+  sendBoards(extra = {}) {
+    const m = this.match, log = m.log.slice(this.logSent || 0);
+    this.logSent = m.log.length;
+    for (const c of this.clients) {
+      const p = this.state.players.get(c.sessionId);
+      c.send('board', V.board(m, p && p.district, this.state.phase, { ...extra, log }));
+    }
+  }
+  // Nacht live: Partner sieht die gemeinsamen Entscheidungen, angefragter Distrikt sieht das Bündnis-Angebot
+  sendLiveNight(id, p, o) {
+    const seat = this.seatOf[p.district], partner = seat && seat[1 - p.fig];
+    const c = partner && this.clients.getById(partner);
+    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null });
+    if (typeof o.allyOffer === 'string' && o.allyOffer !== p.district && this.seatOf[o.allyOffer])
+      for (const tid of this.seatOf[o.allyOffer]) { const tc = tid && this.clients.getById(tid); if (tc) tc.send('allyOffer', { from: p.district, name: p.name }); }
   }
 }
 

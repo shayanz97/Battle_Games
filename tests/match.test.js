@@ -20,12 +20,17 @@ async function roomWith(n, mode) {
   const rooms = [await new Client(URL).create('arena', { name: 'S1', mode })];
   for (let i = 2; i <= n; i++) rooms.push(await new Client(URL).joinById(rooms[0].roomId, { name: 'S' + i }));
   for (const r of rooms) {
-    r.log = { phases: [], offers: null, result: null, rejected: 0 };
+    r.log = { phases: [], offers: null, result: null, rejected: 0, boards: [], days: [], snaps: [], partner: [], ally: [] };
     r.onStateChange(st => { if (r.log.phases[r.log.phases.length - 1] !== st.phase) r.log.phases.push(st.phase); });
     r.onMessage('started', () => {});
     r.onMessage('offers', o => { r.log.offers = o; });
     r.onMessage('result', o => { r.log.result = o; });
     r.onMessage('rejected', () => { r.log.rejected++; });
+    r.onMessage('board', o => { r.log.boards.push(o); });
+    r.onMessage('day', o => { r.log.days.push(o); r.log.snaps.push([]); });
+    r.onMessage('snap', o => { r.log.snaps[r.log.snaps.length - 1].push(o); });
+    r.onMessage('partnerOrders', o => { r.log.partner.push(o); });
+    r.onMessage('allyOffer', o => { r.log.ally.push(o); });
   }
   await wait();
   return rooms;
@@ -117,4 +122,70 @@ test('Eingaben in der falschen Phase werden ignoriert', async () => {
   r.send('start');
   await untilEnd(r);
   await leaveAll([r]);
+});
+
+test('Snapshots: kompakt, eine Zeile je Figur, nie das Engine-Objekt', async () => {
+  const [r] = await roomWith(1, 'quick');
+  r.send('start');
+  await untilEnd(r);
+  const m = matchMaker.getLocalRoomById(r.roomId).match;
+  assert.strictEqual(r.log.days.length, m.day, 'ein day je Kampftag');
+  for (const [i, day] of r.log.days.entries()) {
+    const snaps = r.log.snaps[i];
+    assert.ok(snaps.length > 0, 'Tag ' + day.day + ' hat Snapshots');
+    assert.ok(day.figs.every(f => /^(erz|gru|sal|fun)[01]$/.test(f.k) && f.maxHp > 0));
+    for (const sn of snaps) {
+      assert.strictEqual(sn.f.length, day.figs.length);
+      assert.ok(sn.f.every(row => row.length === 5 && row.every(Number.isFinite)));
+      assert.ok(JSON.stringify(sn).length < 4000, 'Snapshot klein: ' + JSON.stringify(sn).length + ' Zeichen');
+    }
+    const last = snaps[snaps.length - 1];
+    assert.ok(last.t > 0 && last.r > 0);
+  }
+  assert.ok(r.log.snaps.flat().some(sn => sn.fx.length > 0), 'Treffer-Effekte kommen an');
+  const all = JSON.stringify([r.log.days, r.log.snaps, r.log.boards]);
+  for (const k of ['"rng"', '"holder"', '"prep"', '"stats"']) assert.ok(!all.includes(k), 'kein internes Feld ' + k);
+  await leaveAll([r]);
+});
+
+test('board: bei jedem Phasenwechsel, privater Teil nur für den eigenen Distrikt, Log vollständig', async () => {
+  const [r] = await roomWith(1, 'classic');
+  r.send('start');
+  await untilEnd(r);
+  const room = matchMaker.getLocalRoomById(r.roomId), m = room.match, me = r.state.players.get(r.sessionId);
+  assert.deepStrictEqual(r.log.boards.map(b => b.phase), room.phaseLog.slice(1));
+  for (const b of r.log.boards) {
+    assert.strictEqual(b.own.d, me.district);
+    assert.strictEqual(b.districts.length, 4);
+    assert.ok(b.districts.every(x => !('gunst' in x) && !('mentor' in x)), 'Gunst/Mentor anderer Distrikte bleiben privat');
+  }
+  const night = r.log.boards.find(b => b.phase === 'nacht' && b.own.suggest);
+  assert.ok(night && night.own.capPct >= 0, 'Nacht-Vorschlag und Heilgrenze');
+  assert.ok(r.log.boards.some(b => b.phase === 'bilanz' && b.dayResult));
+  assert.ok(r.log.boards.some(b => b.phase === 'morgen' && Array.isArray(b.fallen)));
+  assert.deepStrictEqual(r.log.boards.flatMap(b => b.log), m.log, 'alle Log-Zeilen kommen genau einmal an');
+  const end = r.log.boards[r.log.boards.length - 1];
+  assert.strictEqual(end.winner, m.winner.d);
+  await leaveAll([r]);
+});
+
+test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündnis-Angebot', async t => {
+  const rooms = await roomWith(4, 'classic');
+  const ids = rooms.map(r => r.sessionId);
+  rooms[0].send('partner', ids[1]); rooms[1].send('partner', ids[0]);
+  rooms[2].send('partner', ids[3]); rooms[3].send('partner', ids[2]);
+  await wait();
+  Object.assign(TIMING, { nacht: 3000 });
+  t.after(() => Object.assign(TIMING, { nacht: 40 }));
+  rooms[0].send('start');
+  const t0 = Date.now();
+  while (rooms[0].state.phase !== 'nacht') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
+  const other = rooms[2].state.players.get(ids[2]).district;
+  rooms[0].send('orders', { target: 1, mark: other, allyOffer: other });
+  await wait(200);
+  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null });
+  assert.strictEqual(rooms[0].log.partner.length, 0);
+  for (const i of [2, 3]) assert.deepStrictEqual(rooms[i].log.ally[0], { from: rooms[0].state.players.get(ids[0]).district, name: 'S1' });
+  assert.strictEqual(rooms[1].log.ally.length, 0);
+  await leaveAll(rooms);
 });
