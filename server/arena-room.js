@@ -1,6 +1,6 @@
 // Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Match und ist der einzige Ort, an dem gerechnet wird.
 // Schritt 1.5: Lobby mit 4-stelligem Raum-Code, Namen, Host, Start. Phasen des Matches folgen in Schritt 1.6.
-const { Room, ServerError } = require('colyseus');
+const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
 

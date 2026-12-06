@@ -1,5 +1,5 @@
 // Mehrspieler-Server von Battle Games. Start: npm start (Port aus PORT, Standard 2567, nur 127.0.0.1).
-const { defineServer, defineRoom } = require('colyseus');
+const { defineServer, defineRoom } = require('@colyseus/core');
 const { ArenaRoom } = require('./arena-room.js');
 
 function createServer() {
