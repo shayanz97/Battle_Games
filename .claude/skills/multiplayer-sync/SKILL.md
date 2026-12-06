@@ -8,6 +8,13 @@ description: Wie der Mehrspieler-Server von Battle Games mit Colyseus und arena-
 ## Grundsatz
 Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Match `m` und ist der einzige Ort, an dem `stepDay`, `night`, `morning` usw. laufen. Clients schicken nur Eingaben.
 
+## Stand Server (seit 2026-12-06)
+- `server/arena-room.js`: Raum `arena`, Code = `roomId` (4 Ziffern), Beitritt mit `client.joinById(code, { name })`, Erstellen mit `client.create('arena', { name, mode })`.
+- Lobby-Zustand per Colyseus-Schema: `code`, `phase`, `mode`, `players` (Name, Host, verbunden, Distrikt, Platz).
+- Nachrichten an den Server: `mode` (nur Host, in der Lobby), `start` (nur Host). Server schickt `started`.
+- Plätze beim Start: zufällig, erst ein Platz pro Distrikt, dann die zweiten Plätze (bei bis zu 4 Spielern hat jeder einen eigenen Distrikt).
+- Start: `npm start` (Port `PORT`, Standard 2567, nur 127.0.0.1). Tests: `npm test`.
+
 ## Raum-Ablauf
 1. **Lobby**: Raum mit 4-stelligem Code. Spieler wählen Namen, Plätze werden Distrikten zugeteilt (zufällig, 2 Plätze pro Distrikt). Host startet; leere Plätze = Bots.
 2. **Auswahl** (30 s): Server ruft `newMatch({ seed, mode })` auf und schickt jedem Distrikt seine 4 Angebote (`m.offers[d]`). Im Mehrspieler wählt jeder der 2 Spieler eines Distrikts **eine** Figur. Zeit abgelaufen → `botPick`.

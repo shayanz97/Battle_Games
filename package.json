@@ -7,7 +7,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "sim": "node tools/sim.js 2000 classic && node tools/sim.js 2000 quick",
-    "test": "node --test tests/*.test.js"
-  }
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js",
+    "sim": "node tools/sim.js 2000 classic && node tools/sim.js 2000 quick"
+  },
+  "dependencies": {
+    "@colyseus/schema": "^5.0.52",
+    "@colyseus/sdk": "^0.18.10",
+    "colyseus": "^0.18.12"
+  },
+  "main": "server/index.js"
 }
