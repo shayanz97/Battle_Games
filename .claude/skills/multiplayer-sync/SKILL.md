@@ -67,8 +67,16 @@ Umgesetzt (seit 2026-12-06):
 - Nach Rückkehr schickt `resync`: `board` mit ganzem Log und `resync: true`, in der Auswahl `offers`, im Kampf `day`, am Ende `result`.
 - Tests: `tests/reconnect.test.js`.
 
+## Browser-Client (`client/`)
+- Vite; `npm run dev` startet Server + Client (Port 5173), `npm run build` baut nach `client/dist`.
+- Der Client zeigt nur an: Bildschirm = `state.phase`, Daten aus `offers`, `board`, `day`, `snap`, `result`. Die Engine wird nur für Konstanten gelesen (Preise, Namen).
+- Engine-Import: im Entwicklungsmodus setzt sie `window.ArenaEngine`, im Build ist sie ein CommonJS-Modul → `window.ArenaEngine || Engine.default`.
+- Kampf: `client/src/arena.js`, Anzeige 150 ms in der Vergangenheit, Interpolation zwischen zwei Snapshots.
+- Browser-Test: `npm run e2e` (2 Handy-Browser spielen ein Match, Server mit `BG_FAST=1`). Port 2567 und 4173 müssen frei sein. Bei Fehler: `fehler-*.png` und Seitentext in `E2E_SHOTS`.
+
 ## Pflicht-Tests vor jedem Merge
 - 4 und 8 Test-Clients spielen ein ganzes Match (Schnell und Klassisch) ohne Fehler.
 - Ein Client trennt mitten im Tag und kommt in der Nacht zurück.
 - Gleicher Seed + gleiche Eingaben → gleiches Ergebnis (Determinismus).
 - Ein Client schickt ungültige Eingaben (falsche Figur, zu viel Gunst) → Server ignoriert sie.
+- `npm run e2e`: zwei Browser spielen ein Match zusammen.

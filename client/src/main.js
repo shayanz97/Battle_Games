@@ -1,11 +1,12 @@
 // Browser-Client von Battle Games (Schritt 2.4). Zeigt an, was der Server schickt, und schickt nur Eingaben.
 // Keine Spielregeln hier nachbauen: Werte, Preise und Vorschläge kommen vom Server oder aus der Engine.
-import '../../engine/arena-engine.js';
+import * as Engine from '../../engine/arena-engine.js';
 import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { COLORS, ROLE, TIER, ABILITY, NIGHT, ACT, EVENT, PHASE, MODE, GIFT } from './texts.js';
 
-const E = window.ArenaEngine; // nur Konstanten lesen (Preise, Namen), nie Regeln ausführen
+// Entwicklung: Engine setzt window.ArenaEngine; im Build wird sie als CommonJS-Modul eingebunden.
+const E = window.ArenaEngine || Engine.default || Engine; // nur Konstanten lesen (Preise, Namen), nie Regeln ausführen
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = v => Math.round(v * 100) + ' %';

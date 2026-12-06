@@ -24,11 +24,11 @@ async function waitHttp(url, ms = 20000) {
   let serverErr = '';
   server.stderr.on('data', d => { serverErr += d; });
   const browser = await chromium.launch();
-  let ok = false;
+  let ok = false, pages = [];
+  const errors = [];
   try {
     await waitHttp(`http://127.0.0.1:${PORT}/matchmake/`).catch(() => {});
     await waitHttp(WEB);
-    const errors = [];
     const open = async name => {
       const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
       const page = await ctx.newPage();
@@ -38,6 +38,7 @@ async function waitHttp(url, ms = 20000) {
       return page;
     };
     const a = await open('Anna'), b = await open('Ben');
+    pages = [a, b];
     const shot = async (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
 
     await a.fill('#name', 'Anna'); await a.click('[data-a=create]');
@@ -57,7 +58,7 @@ async function waitHttp(url, ms = 20000) {
     await shot(a, '2-auswahl');
     await a.click('.pick >> nth=0'); await b.click('.pick >> nth=1');
 
-    const seen = new Set();
+    const seen = new Set(['lobby']); // Lobby wurde oben schon durchlaufen
     const t0 = Date.now();
     for (;;) {
       if (Date.now() - t0 > 240000) throw new Error('Match dauert zu lange');
@@ -87,6 +88,14 @@ async function waitHttp(url, ms = 20000) {
     if (/Error|Fehler/.test(serverErr)) throw new Error('Fehler im Server:\n' + serverErr);
     console.log('OK: zwei Browser haben ein Match zusammen gespielt. Bildschirme:', [...seen].join(' → '));
     ok = true;
+  } catch (e) {
+    // Bei Fehler: Bildschirm und Text beider Seiten festhalten
+    for (const [i, p] of pages.entries()) {
+      await p.screenshot({ path: path.join(SHOTS, `fehler-${i}.png`) }).catch(() => {});
+      console.error(`Seite ${i}:`, (await p.textContent('#app').catch(() => '')).slice(0, 400));
+    }
+    if (errors.length) console.error('Fehler im Browser:\n' + errors.join('\n'));
+    throw e;
   } finally {
     await browser.close(); server.kill(); web.kill();
     if (!ok && serverErr) console.error(serverErr);
