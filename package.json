@@ -9,7 +9,13 @@
   "scripts": {
     "start": "node server/index.js",
     "test": "node --test tests/*.test.js",
-    "sim": "node tools/sim.js 2000 classic && node tools/sim.js 2000 quick"
+    "sim": "node tools/sim.js 2000 classic && node tools/sim.js 2000 quick",
+    "dev:server": "node server/index.js",
+    "dev:client": "vite client",
+    "dev": "node tools/dev.js",
+    "build": "vite build client",
+    "preview": "vite preview client",
+    "e2e": "node tests/e2e/two-browsers.js"
   },
   "dependencies": {
     "@colyseus/core": "^0.18.30",
@@ -17,5 +23,8 @@
     "@colyseus/sdk": "^0.18.10",
     "@colyseus/ws-transport": "^0.18.5"
   },
-  "main": "server/index.js"
+  "main": "server/index.js",
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
 }
