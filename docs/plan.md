@@ -3,8 +3,8 @@
 Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online im Browser (Variante B „Arena“).
 
 ## 0. Blocker zuerst
-- [ ] **`engine/arena-engine.js` fehlt im Repo.** Jason legt sie aus dem Claude-Projekt nach `engine/arena-engine.js`. Ohne Engine geht nichts von unten.
-- [ ] Entscheidung Grafik: Low-Poly-3D (three.js) oder 2D → `docs/entscheidungen.md`
+- [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
+- [x] Grafik: Low-Poly-3D mit three.js (2026-12-06)
 - [ ] Entscheidung Beta-Domain → `docs/entscheidungen.md`
 
 ## 1. Grundlage (Woche 1: 07.–13.12.)
@@ -30,7 +30,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 ## 3. Online (20.–23.12.)
 | # | Schritt | Fertig, wenn … |
 |---|---|---|
-| 3.1 | Grafik nach Entscheidung einbauen | Läuft flüssig auf Mittelklasse-Handy |
+| 3.1 | Low-Poly-3D mit three.js einbauen | Läuft flüssig auf Mittelklasse-Handy |
 | 3.2 | Deploy auf VPS (Skill `deploy-vps`): systemd-Dienst, Caddy, HTTPS | Seite über Beta-Domain erreichbar; **vorher Jason fragen** |
 | 3.3 | Pflicht-Tests: 4 und 8 Clients, beide Modi, Abbruch, Determinismus | Alle grün |
 | 3.4 | Testrunde mit 2–3 Freunden | Link funktioniert, Feedback gesammelt |
