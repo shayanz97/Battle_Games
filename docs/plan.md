@@ -13,7 +13,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 | 1.1 | ✅ `package.json` im Root anlegen, Node LTS festlegen | tech-lead | `npm ci` läuft |
 | 1.2 | ✅ `tools/sim.js` laut Skill `balancing-sim` anlegen | tech-lead | `node tools/sim.js 2000 classic` und `… quick` laufen |
 | 1.3 | ✅ Ist-Stand messen und als Tabelle in `docs/balancing.md` festhalten | design-lead | Siegquote je Distrikt, Ø Tage, Ø/max Minuten für beide Modi stehen drin |
-| 1.4 | Engine für Mehrspieler erweitern: `isHuman` pro Distrikt, Bündnisse für alle Menschen, 2 Spieler je Distrikt → ein `ordersBy[d]` | tech-lead + design-lead | `sim.js` liefert für Bot-Matches exakt dieselben Werte wie in 1.3 |
+| 1.4 | ✅ Engine für Mehrspieler erweitern: `isHuman` pro Distrikt, Bündnisse für alle Menschen, 2 Spieler je Distrikt → ein `ordersBy[d]` | tech-lead + design-lead | `sim.js` liefert für Bot-Matches exakt dieselben Werte wie in 1.3 |
 | 1.5 | Colyseus-Server: Raum mit 4-stelligem Code, Lobby, Plätze zuteilen, Host startet, leere Plätze = Bots | tech-lead | 4 Test-Clients können einem Raum beitreten und starten |
 | 1.6 | Phasen im Raum: Auswahl (30 s) → Nacht (30 s) → Morgen → Tag (`stepDay` alle 0,1 s) → Bilanz | tech-lead | Ein ganzes Match läuft mit Bots auf dem Server durch |
 

@@ -16,12 +16,13 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 5. **Tag**: `setupDay(m)`, dann `stepDay` im Takt von `CFG.dt` (0,1 s) laufen lassen. Verrat-Eingabe → `betray(m, b, d)`.
 6. **Bilanz**: `scoreDay(m, b)`, im Schnell-Modus ggf. `finaleEnd(m)`.
 
-## Engine-Anpassungen, die nötig sind
-Die Engine geht heute von **einem** menschlichen Distrikt aus. Für Mehrspieler:
-- `isHuman` pro Distrikt erlauben (mehrere Distrikte menschlich).
-- Bündnis-Angebote in `night()` für **alle** menschlichen Distrikte auswerten (Regel aus dem Konzept: gegenseitige Angebote gelten sofort, mehrere Angebote → höchstens eins annehmen, ohne Antwort keins).
-- Zwei Spieler pro Distrikt: Befehle beider Spieler zu einem `ordersBy[d]` zusammenführen (jeder steuert die eigene Figur; Heilziel: letzte gültige Eingabe gewinnt).
-- Änderungen in der Engine machen, nicht im Server um sie herum bauen. Danach `balancing-sim` laufen lassen – Bot-Matches dürfen sich nicht verändern.
+## Mehrspieler in der Engine (seit 2026-12-06 vorhanden)
+- `newMatch({ seed, mode, humans: ['erz', ...] })` markiert menschliche Distrikte (`isHuman`).
+- `validPicks(m, d, picks)` prüft die Kartenwahl (2 verschiedene Karten aus `m.offers[d]`), danach `setPicks`.
+- `mergeOrders(m, d, [{ fig, o }, ...])` führt die Befehle der zwei Spieler eines Distrikts zu einem `ordersBy[d]` zusammen. Jeder steuert nur die eigene Figur. Heilziel, Ziel-Distrikt und Bündnis gelten nur, wenn beide sich einig sind (Entscheidung Jason). `o: null` = Platz spielt ein Bot. Rückgabe `null` = alle Plätze Bots.
+- `night()` wertet Bündnisse für alle Menschen aus: `allyOffer` (anbieten) und `allyAccept` (Angebot annehmen). Gegenseitige Angebote gelten sofort, höchstens ein Bündnis pro Distrikt, ohne Antwort keins. Ergebnis je Distrikt in `res.allyBy`.
+- Während der Nacht schickt der Server offene Bündnis-Angebote und die Wahl des Partners live an die Spieler, damit sie annehmen bzw. sich einigen können.
+- Änderungen in der Engine machen, nicht im Server um sie herum bauen. Danach `npm test` und `balancing-sim` laufen lassen – Bot-Matches dürfen sich nicht verändern.
 
 ## Was an Clients geht
 - Während des Tages: alle 100 ms ein kompakter Snapshot (Position, Leben, Zustand, Schild je Figur, Radius, Effekte). Nicht das ganze `m`-Objekt senden (enthält Funktionen und Zirkelbezüge wie `weapon.holder`).

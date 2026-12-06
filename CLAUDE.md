@@ -28,7 +28,8 @@ Januar: Playtests auswerten, App-Client (Godot) + Nakama · Februar: TestFlight 
 - `engine/arena-engine.js` – die komplette Spiellogik von Variante B. **Einzige Quelle der Wahrheit für Regeln und Werte.** Läuft in Node und im Browser.
   - Zufall über `makeRng(seed)` → mit gleichem Seed und gleichen Befehlen deterministisch.
   - Ablauf eines Matches: `newMatch` → (`setPicks` für Menschen) → Schleife: `setupDay` → `stepDay`/`runDay` → `scoreDay` → `night(m, ordersBy)` → `morning`; im Schnell-Modus Finale mit `finaleEnd`.
-  - Die Engine kennt heute **einen** menschlichen Distrikt (`isHuman`). Für Mehrspieler muss sie erweitert werden (siehe Skill `multiplayer-sync`).
+  - Mehrspieler: `newMatch({ humans: [...] })` markiert menschliche Distrikte, `mergeOrders` führt die Befehle der zwei Spieler eines Distrikts zusammen, `validPicks` prüft die Kartenwahl, `night()` wertet Bündnisse für alle Menschen aus (`allyOffer`, `allyAccept`).
+  - Tests: `npm test`. Balancing: `npm run sim`.
 - `server/` – Mehrspieler-Server mit **Colyseus** (Node). Der Server rechnet, die Clients zeigen nur an (server-autoritativ).
 - `client/` – Browser-Client.
 - Deploy auf Jasons eigenen Debian-VPS (siehe Skill `deploy-vps`).

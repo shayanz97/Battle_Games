@@ -128,6 +128,8 @@ function newMatch(opt = {}) {
     const figs = makeFigs(d, picks, train, hpMul);
     return { d, k, figs, points: 0, gunst: 0, mentor: 2 - train.length, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
   });
+  // Mehrspieler: opt.humans = Liste der Distrikte mit menschlichen Spielern (z. B. ['erz', 'sal'])
+  (opt.humans || []).forEach(d => { const x = districts.find(y => y.d === d); if (x) x.isHuman = true; });
   // Super Gun ist im normalen Spiel aus (spätere Überraschung) und kann pro Match eingeschaltet werden
   const weapon = opt.fuellhorn ? { x: 0, y: 0, holder: null } : null;
   return { rng, mode, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
@@ -396,7 +398,7 @@ function applyOrders(m, x, o, alive) {
 // Nacht: Airdrop, Befehle aller Distrikte, Bündnisse für morgen.
 // ordersBy: { Distrikt: Befehle } für menschliche Spieler; alle anderen spielen Bots.
 function night(m, ordersBy = {}) {
-  const rng = m.rng, alive = aliveDistricts(m), res = { chute: null, allyAccepted: null, perDistrict: {} };
+  const rng = m.rng, alive = aliveDistricts(m), res = { chute: null, allyAccepted: null, allyBy: {}, perDistrict: {} };
   // Airdrop (Rettung): ab Tag 3, 30 %, höchstens einmal pro Match
   let chute = null;
   if (!m.parachute && m.day >= 3 && rng() < 0.3) {
@@ -420,17 +422,29 @@ function night(m, ordersBy = {}) {
     x.kaelte = false; x.hunger = false;
     if (x.lock > 0) x.lock--;
   }
-  // Bündnisse für morgen: Angebot des Spielers zuerst, dann die zwei schwächsten Bots gegen den Führenden
+  // Bündnisse für morgen: zuerst zwischen Menschen, dann Angebote von Menschen an Bots,
+  // dann die zwei schwächsten Bots gegen den Führenden. Jeder Distrikt hat höchstens ein Bündnis.
+  // Befehle: allyOffer = Distrikt, dem man ein Bündnis anbietet; allyAccept = Distrikt, dessen Angebot man annimmt.
   if (alive.length >= 3) {
     alive.forEach(x => { x.ally = null; });
-    const hx = alive.find(x => x.isHuman), ho = hx && ordersBy[hx.d];
-    if (ho && ho.allyOffer && hx.lock === 0) {
-      const t = alive.find(y => y.d === ho.allyOffer);
-      if (t && t.lock === 0) {
-        const weakHalf = alive.slice().sort((a, c) => lifeSum(a) - lifeSum(c)).indexOf(t) < 2;
-        if (weakHalf || rng() < 0.4) { hx.ally = t.d; t.ally = hx.d; res.allyAccepted = true; } else res.allyAccepted = false;
-      }
-    }
+    const hum = alive.filter(x => x.isHuman && ordersBy[x.d] && x.lock === 0);
+    const free = y => y && !y.ally && y.lock === 0;
+    const pair = (a, t) => { a.ally = t.d; t.ally = a.d; };
+    // Mensch an Mensch: gilt, wenn beide sich gegenseitig anbieten oder der andere das Angebot annimmt
+    hum.forEach(a => {
+      const o = ordersBy[a.d], t = alive.find(y => y.d === o.allyOffer);
+      if (!t || t === a || !hum.includes(t) || !free(a) || !free(t)) return;
+      const ot = ordersBy[t.d];
+      if (ot.allyOffer === a.d || ot.allyAccept === a.d) { pair(a, t); res.allyBy[a.d] = true; }
+    });
+    // Mensch an Bot: Bot nimmt an, wenn er zur schwächeren Hälfte gehört, sonst mit 40 %
+    hum.forEach(a => {
+      const o = ordersBy[a.d], t = alive.find(y => y.d === o.allyOffer);
+      if (!t || t.isHuman || !free(a)) return;
+      if (!free(t)) { res.allyBy[a.d] = res.allyAccepted = false; return; }
+      const weakHalf = alive.slice().sort((p, c) => lifeSum(p) - lifeSum(c)).indexOf(t) < 2;
+      if (weakHalf || rng() < 0.4) { pair(a, t); res.allyBy[a.d] = res.allyAccepted = true; } else res.allyBy[a.d] = res.allyAccepted = false;
+    });
     const weak = alive.filter(x => !x.ally && x.lock === 0 && !x.isHuman).sort((a, c) => lifeSum(a) - lifeSum(c)).slice(0, 2);
     if (weak.length === 2) { weak[0].ally = weak[1].d; weak[1].ally = weak[0].d; }
   } else alive.forEach(x => { x.ally = null; });
@@ -444,6 +458,40 @@ function betray(m, b, d) {
   x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
   m.log.push(`Tag ${m.day}: ${DNAME[x.d]} verrät ${DNAME[p.d]}.`);
   return true;
+}
+// Mehrspieler: Befehle der Spieler eines Distrikts zu einem Befehl für night() zusammenführen.
+// Jeder Spieler steuert nur seine eigene Figur. Gemeinsame Entscheidungen (Heilziel, Ziel-Distrikt,
+// Bündnis-Angebot und -Annahme) gelten nur, wenn alle menschlichen Spieler des Distrikts sich einig sind:
+// uneinig beim Heilziel = keine Heilung, beim Ziel-Distrikt = bisheriges Ziel bleibt, beim Bündnis = keins.
+// parts: [{ fig: Index der eigenen Figur, o: Befehle des Spielers oder null (Platz wird von einem Bot gespielt) }]
+// Ein Bot-Platz folgt den gemeinsamen Entscheidungen der Menschen und gibt keine Gunst aus.
+// Rückgabe null: kein Mensch hat Befehle gegeben, night() nutzt dann die normalen Bot-Befehle.
+function mergeOrders(m, d, parts) {
+  const x = m.districts.find(y => y.d === d), humans = parts.filter(p => p.o);
+  if (!x || !humans.length) return null;
+  const agree = k => { const v = humans.map(p => p.o[k]); return v.every(y => y === v[0]) ? v[0] : undefined; };
+  const own = (p, i) => i === p.fig;
+  let target = agree('target');
+  if (typeof target !== 'number' || !x.figs[target]) target = -1;
+  const o = { target, act: {}, mentor: false, buy: [], mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
+  parts.forEach(p => {
+    const f = x.figs[p.fig]; if (!f) return;
+    if (p.o) { const a = p.o.act && p.o.act[p.fig]; if (a === 'skill' || a === 'rest' || a === 'partner') o.act[p.fig] = a; }
+    else o.act[p.fig] = HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
+  });
+  if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
+  humans.forEach(p => (p.o.buy || []).forEach(b => {
+    if (b.k === 'heal' && target >= 0 && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
+    else if ((b.k === 'weapon' || b.k === 'food') && own(p, b.i)) o.buy.push({ k: b.k, i: b.i });
+  }));
+  const rush = humans.flatMap(p => (p.o.rush || []).filter(i => own(p, i)));
+  if (rush.length) o.rush = rush;
+  return o;
+}
+// Mehrspieler: Ist eine Kartenwahl gültig? (2 verschiedene Karten aus dem Angebot des Distrikts)
+function validPicks(m, d, picks) {
+  const offer = m.offers[d];
+  return !!offer && Array.isArray(picks) && picks.length === 2 && picks[0] !== picks[1] && picks.every(id => offer.includes(id));
 }
 function prepare(f) {
   const n = f.c.night;
@@ -503,6 +551,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);
