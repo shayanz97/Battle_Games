@@ -39,7 +39,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 ## 3. Online und erste Testrunde (neu: 09.–14.12., vorher 20.–23.12.)
 | # | Schritt | Wann | Fertig, wenn … |
 |---|---|---|---|
-| 3.3 | Pflicht-Tests ergänzen: **ganzes Match mit 8 Clients in beiden Modi** (fehlt noch; 1 und 4 Clients, Abbruch, Determinismus sind schon grün) | Mi 09.12. (geht ohne Jason) | Alle grün |
+| 3.3 | ✅ Pflicht-Tests: ganzes Match mit 1, 4 und 8 Clients (8 in beiden Modi), Abbruch, Determinismus | 08.12. | Alle grün (64 Tests) |
 | 3.2a | Server-Schutz vor dem Online-Gang: Limit für neue Räume pro IP (Skill `deploy-vps`) | Mi 09.12. (geht ohne Jason) | Test grün |
 | 3.2 | Deploy auf VPS: Node, Caddy (HTTPS), systemd-Dienst, Datenordner | Do 10.–Fr 11.12., sobald die Blocker erledigt sind | Seite über Beta-Domain erreichbar; **jeder Schritt an Systemdiensten nach Jasons Okay** |
 | 3.1 | Handy-Test der 3D-Ansicht auf echtem Mittelklasse-Handy (Jason), dann nachbessern | Fr 11.–Sa 12.12. | Läuft flüssig; sonst Auflösung/Details senken oder 2D als Standard |

@@ -114,6 +114,68 @@ test('4 Spieler mit 2 Teams: Kartenwahl und Nachtbefehle werden übernommen, Mat
   await leaveAll(rooms);
 });
 
+// Pflichttest (Schritt 3.3): volles Haus, 4 Teams à 2 Spieler, in beiden Modi
+for (const mode of ['quick', 'classic']) {
+  test(`${mode}: 8 Spieler in 4 Teams spielen ein ganzes Match, jede Phase endet, weil alle abgeben`, async t => {
+    const rooms = await roomWith(8, mode);
+    const ids = rooms.map(r => r.sessionId);
+    for (let i = 0; i < 8; i += 2) { rooms[i].send('partner', ids[i + 1]); rooms[i + 1].send('partner', ids[i]); }
+    await wait();
+    Object.assign(TIMING, { auswahl: 5000, nacht: 5000 }); // lange Zeit: Phasen enden nur, weil alle abgeben
+    t.after(() => Object.assign(TIMING, { auswahl: 40, nacht: 40 }));
+    rooms[0].send('start');
+    const room = matchMaker.getLocalRoomById(rooms[0].roomId);
+    while (!rooms.every(r => r.log.offers)) await wait(10);
+    // Sitzplätze: 4 Distrikte × 2 Figuren, jedes Team gemeinsam in einem Distrikt
+    const seat = r => { const p = room.state.players.get(r.sessionId); return p.district + p.fig; };
+    assert.strictEqual(new Set(rooms.map(seat)).size, 8, 'jeder Platz genau einmal');
+    for (let i = 0; i < 8; i += 2) assert.strictEqual(seat(rooms[i]).slice(0, 3), seat(rooms[i + 1]).slice(0, 3), 'Team im selben Distrikt');
+    assert.ok(room.match.districts.every(x => x.isHuman), 'alle Distrikte menschlich');
+    // Kartenwahl: jeder nimmt die Karte an seiner Figur-Nummer (Partner also nie dieselbe)
+    const chosen = {};
+    for (const r of rooms) {
+      const p = room.state.players.get(r.sessionId), card = r.log.offers.cards[p.fig].id;
+      chosen[p.district + p.fig] = card;
+      r.send('pick', { card });
+    }
+    // Phase immer am Server ablesen: Angebote kommen sofort, der Phasenwechsel beim Client erst mit dem nächsten Patch
+    const t0 = Date.now();
+    while (room.state.phase === 'auswahl') { assert.ok(Date.now() - t0 < 2000, 'Auswahl endet nicht, obwohl alle gewählt haben'); await wait(10); }
+    for (const [k, card] of Object.entries(chosen)) assert.strictEqual(room.match.districts.find(y => y.d === k.slice(0, 3)).figs[+k[3]].id, card);
+    // Nächte: alle Spieler lebender Distrikte schicken den Vorschlag → Partner sind sich einig, Nacht endet sofort
+    let nights = 0;
+    const tEnd = Date.now();
+    while (room.state.phase !== 'ende') {
+      assert.ok(Date.now() - tEnd < 60000, 'Match endet nicht, Phase ' + room.state.phase);
+      if (room.state.phase === 'nacht') {
+        const m = room.match, alive = E.aliveDistricts(m);
+        for (const r of rooms) {
+          const x = m.districts.find(y => y.d === room.state.players.get(r.sessionId).district);
+          if (alive.includes(x)) r.send('orders', E.botOrders(m, x, alive, true));
+        }
+        nights++;
+        const tn = Date.now();
+        while (room.state.phase === 'nacht') { assert.ok(Date.now() - tn < 2000, 'Nacht endet nicht, obwohl alle abgegeben haben'); await wait(10); }
+      }
+      await wait(10);
+    }
+    await wait(100);
+    const m = room.match;
+    assert.ok(m.ended && m.winner);
+    assert.deepStrictEqual(m.districts.map(x => x.place).sort(), [1, 2, 3, 4]);
+    assert.ok(nights >= 1 || m.day === 1);
+    for (const r of rooms) {
+      assert.strictEqual(r.log.result && r.log.result.winner, m.winner.d, 'jeder Client kennt den Sieger');
+      assert.strictEqual(r.log.rejected, 0, 'keine Eingabe abgelehnt');
+      assert.strictEqual(r.log.days.length, m.day, 'jeder Client hat jeden Kampftag bekommen');
+      assert.ok(r.log.snaps.every(day => day.length > 0), 'Snapshots an jedem Tag');
+      assert.strictEqual(r.log.boards[r.log.boards.length - 1].phase, 'ende');
+    }
+    assert.ok(room.state.players.size === 8 && [...room.state.players.values()].every(p => p.connected), 'alle 8 bis zum Ende verbunden');
+    await leaveAll(rooms);
+  });
+}
+
 test('Eingaben in der falschen Phase werden ignoriert', async () => {
   const [r] = await roomWith(1, 'quick');
   r.send('pick', { card: 'e1' }); r.send('orders', { target: 0 }); r.send('betray');
