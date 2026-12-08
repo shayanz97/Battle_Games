@@ -1,46 +1,77 @@
-# Plan Web-Beta (Stand 2026-12-06)
+# Plan Web-Beta (Stand 2026-12-08)
 
 Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online im Browser (Variante B „Arena“).
 
-## 0. Blocker zuerst
+## Stand
+- **12 von 16 Schritten fertig, einer gebaut** (3.1, Handy-Test fehlt). Geplant war der Stand von 2.6 erst für den 19.12.: **rund 11 Tage Vorsprung**.
+- Was schon geht: Mehrspieler mit Raum-Code und Partnerwahl, Bots auf freien Plätzen, Wiedereinstieg, Einstieg für neue Spieler, Feedback und Statistik, Kampf in Low-Poly-3D (2D als Ersatz).
+- Tests: `npm test` 62 grün, `npm run e2e` (2 Browser, 2 Matches) grün, `npm audit` 0 Warnungen. Balancing unverändert seit dem Ist-Stand.
+- Super Gun ist im Spiel aus (der Server startet Matches ohne `fuellhorn`), wie in `CLAUDE.md` verlangt.
+- **Engpass ab jetzt:** nicht mehr die Programmierung, sondern Dinge, die nur Jason erledigen kann: Domain, VPS-Prüfung und -Zugang, Test auf echten Handys, Freunde einladen.
+
+## 0. Blocker (Jason)
 - [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
 - [x] Grafik: Low-Poly-3D mit three.js (2026-12-06)
-- [ ] Entscheidung Beta-Domain → `docs/entscheidungen.md`
+- [ ] Beta-Domain oder Subdomain → `docs/entscheidungen.md` — **bis Do 10.12.**
+- [ ] VPS prüfen (Debian-Version, Ports 80/443 frei, RAM, Platte) und entscheiden: vorhandener oder neuer VPS — **bis Do 10.12.**
+- [ ] Arbeitsweise für den VPS: Befehle per Chat oder Rechner per Remote Control verbinden — **bis Do 10.12.**
 
-## 1. Grundlage (Woche 1: 07.–13.12.)
-| # | Schritt | Wer | Fertig, wenn … |
-|---|---|---|---|
-| 1.1 | ✅ `package.json` im Root anlegen, Node LTS festlegen | tech-lead | `npm ci` läuft |
-| 1.2 | ✅ `tools/sim.js` laut Skill `balancing-sim` anlegen | tech-lead | `node tools/sim.js 2000 classic` und `… quick` laufen |
-| 1.3 | ✅ Ist-Stand messen und als Tabelle in `docs/balancing.md` festhalten | design-lead | Siegquote je Distrikt, Ø Tage, Ø/max Minuten für beide Modi stehen drin |
-| 1.4 | ✅ Engine für Mehrspieler erweitern: `isHuman` pro Distrikt, Bündnisse für alle Menschen, 2 Spieler je Distrikt → ein `ordersBy[d]` | tech-lead + design-lead | `sim.js` liefert für Bot-Matches exakt dieselben Werte wie in 1.3 |
-| 1.5 | ✅ Colyseus-Server: Raum mit 4-stelligem Code, Lobby, Plätze zuteilen, Host startet, leere Plätze = Bots | tech-lead | 4 Test-Clients können einem Raum beitreten und starten |
-| 1.6 | ✅ Phasen im Raum: Auswahl (30 s) → Nacht (30 s) → Morgen → Tag (`stepDay` alle 0,1 s) → Bilanz | tech-lead | Ein ganzes Match läuft mit Bots auf dem Server durch |
+## 1. Grundlage ✅ (fertig 06.12., geplant 07.–13.12.)
+| # | Schritt | Fertig, wenn … |
+|---|---|---|
+| 1.1 | ✅ `package.json` im Root anlegen, Node LTS festlegen | `npm ci` läuft |
+| 1.2 | ✅ `tools/sim.js` laut Skill `balancing-sim` anlegen | `node tools/sim.js 2000 classic` und `… quick` laufen |
+| 1.3 | ✅ Ist-Stand messen und als Tabelle in `docs/balancing.md` festhalten | Siegquote je Distrikt, Ø Tage, Ø/max Minuten für beide Modi stehen drin |
+| 1.4 | ✅ Engine für Mehrspieler erweitern | `sim.js` liefert für Bot-Matches exakt dieselben Werte wie in 1.3 |
+| 1.5 | ✅ Colyseus-Server: Raum mit Code, Lobby, Plätze, Host startet, Bots | 4 Test-Clients können einem Raum beitreten und starten |
+| 1.6 | ✅ Phasen im Raum | Ein ganzes Match läuft mit Bots auf dem Server durch |
 
-## 2. Mehrspieler fertig (Woche 2: 14.–19.12.)
+## 2. Mehrspieler ✅ (fertig 06.12., geplant 14.–19.12.)
 | # | Schritt | Fertig, wenn … |
 |---|---|---|
 | 2.1 | ✅ Snapshots (100 ms) + Phasen-Daten an Clients | Client erhält kompakte Daten, nie das ganze `m` |
-| 2.2 | ✅ Eingaben prüfen (falsche Figur, zu viel Gunst → ignorieren) | Test mit ungültigen Eingaben grün |
-| 2.3 | ✅ Verbindungsabbruch → Bot übernimmt; Wiedereinstieg mit Name + Code | Test „trennt im Tag, kommt in der Nacht zurück“ grün |
-| 2.4 | ✅ Browser-Client: Lobby, Auswahl, Nacht-Befehle, Tag-Anzeige mit Interpolation | 2 Browser spielen ein Match zusammen |
-| 2.5 | ✅ Einstieg Match 1 (Skill `onboarding-ladder`, Schritt 1) | Erstes Match nur Auswahl + Aufstellung + Kampf |
-| 2.6 | ✅ Feedback-Knopf + Statistik-Ereignisse (Start, Ende, Abbruch, `tutorial_step`) | Ereignisse landen im Server-Log |
+| 2.2 | ✅ Eingaben prüfen | Test mit ungültigen Eingaben grün |
+| 2.3 | ✅ Verbindungsabbruch → Bot; Wiedereinstieg | Test „trennt im Tag, kommt in der Nacht zurück“ grün |
+| 2.4 | ✅ Browser-Client | 2 Browser spielen ein Match zusammen |
+| 2.5 | ✅ Einstieg für neue Spieler (Freischalt-Leiter, Hinweise, Lexikon) | Erstes Match nur Auswahl + Aufstellung + Kampf |
+| 2.6 | ✅ Feedback-Knopf + Statistik | Ereignisse landen im Server-Log |
 
-## 3. Online (20.–23.12.)
-| # | Schritt | Fertig, wenn … |
-|---|---|---|
-| 3.1 | 🟡 Low-Poly-3D mit three.js einbauen (gebaut; Messung auf echtem Mittelklasse-Handy steht aus) | Läuft flüssig auf Mittelklasse-Handy |
-| 3.2 | Deploy auf VPS (Skill `deploy-vps`): systemd-Dienst, Caddy, HTTPS | Seite über Beta-Domain erreichbar; **vorher Jason fragen** |
-| 3.3 | Pflicht-Tests: 4 und 8 Clients, beide Modi, Abbruch, Determinismus | Alle grün |
-| 3.4 | Testrunde mit 2–3 Freunden | Link funktioniert, Feedback gesammelt |
+## 3. Online und erste Testrunde (neu: 09.–14.12., vorher 20.–23.12.)
+| # | Schritt | Wann | Fertig, wenn … |
+|---|---|---|---|
+| 3.3 | Pflicht-Tests ergänzen: **ganzes Match mit 8 Clients in beiden Modi** (fehlt noch; 1 und 4 Clients, Abbruch, Determinismus sind schon grün) | Mi 09.12. (geht ohne Jason) | Alle grün |
+| 3.2a | Server-Schutz vor dem Online-Gang: Limit für neue Räume pro IP (Skill `deploy-vps`) | Mi 09.12. (geht ohne Jason) | Test grün |
+| 3.2 | Deploy auf VPS: Node, Caddy (HTTPS), systemd-Dienst, Datenordner | Do 10.–Fr 11.12., sobald die Blocker erledigt sind | Seite über Beta-Domain erreichbar; **jeder Schritt an Systemdiensten nach Jasons Okay** |
+| 3.1 | Handy-Test der 3D-Ansicht auf echtem Mittelklasse-Handy (Jason), dann nachbessern | Fr 11.–Sa 12.12. | Läuft flüssig; sonst Auflösung/Details senken oder 2D als Standard |
+| 3.4 | Testrunde 1 mit 2–3 Freunden | Sa 12.–So 13.12. | Link funktioniert, Feedback gesammelt (`npm run stats`) |
 
-**24.12.: Link an Freunde.**
+## 4. Verbessern aus echtem Feedback (neu: 14.–22.12.)
+Der Vorsprung geht in Qualität, nicht in neue Systeme (Liste „Nicht drin“ in `CLAUDE.md` gilt weiter).
+| # | Schritt | Wann | Fertig, wenn … |
+|---|---|---|---|
+| 4.1 | Feedback und Statistik aus Testrunde 1 auswerten (`npm run stats`), Liste der Probleme nach Schwere | Mo 14.12. | Liste steht, Jason hat priorisiert |
+| 4.2 | Fehler und Hürden aus 4.1 beheben (z. B. Verständlichkeit, Handy-Bedienung, Verbindung im Mobilfunknetz, Leistung) | 14.–18.12. | Jede Änderung mit Tests; Regeländerungen nur in der Engine und mit `balancing-sim` |
+| 4.3 | Testrunde 2 mit mehr Leuten (Ziel: volle 8er-Räume) | Sa 19.–So 20.12. | Mindestens ein volles Match ohne Abbruch |
+| 4.4 | Letzte Korrekturen, danach **Code-Stopp** | Mo 21.–Di 22.12. | Nur noch Fehlerbehebungen |
+| 4.5 | Generalprobe: Update-Ablauf auf dem VPS einmal durchspielen, Link prüfen | Mi 23.12. | Zwei Browser auf zwei Handys spielen ein Match über die Beta-Domain |
+
+**Do 24.12.: Link an Freunde.**
+
+## Prognose
+- **Technisch fertig für die Beta: ca. 11.12.**, wenn die drei Blocker bis 10.12. erledigt sind. Die Programmierarbeit für 3.2/3.3 ist klein (Stunden, nicht Tage); 1.1–3.1 wurden in einer Sitzung gebaut.
+- **24.12. ist sehr wahrscheinlich zu halten**, mit etwa 10 Tagen Puffer für zwei Testrunden.
+- Jeder Tag, den ein Blocker länger offen ist, schiebt 3.2–3.4 um einen Tag. Spätester Start für 3.2, damit noch eine Testrunde und Korrekturen passen: **17.12.** (das war der alte Plan ohne Puffer).
+
+### Risiken
+| Risiko | Wahrscheinlichkeit | Folge | Gegenmittel |
+|---|---|---|---|
+| Port 443 auf dem VPS belegt (z. B. VPN) | mittel | Deploy dort nicht möglich | kleiner eigener VPS |
+| 3D auf älteren Handys ruckelt | mittel | schlechter erster Eindruck | Auflösung sinkt schon automatisch; sonst Details senken oder 2D als Standard (`?view=2d`) |
+| Verbindung im Mobilfunknetz bricht öfter ab | mittel | Bots übernehmen oft | Wiedereinstieg ist da; in Testrunde 1 gezielt im Mobilfunk testen |
+| Freunde haben vor Weihnachten wenig Zeit | mittel | wenig Feedback | Testrunde 1 schon am 12./13.12. |
+| Regeln für Neulinge unklar | mittel | Abbrüche im ersten Match | Statistik zeigt, bei welchem Hinweis Spieler aussteigen; Texte nachschärfen |
 
 ## Wenn die Zeit knapp wird (streichen statt anbauen)
-1. Grafik zuerst einfach halten (Platzhalter), Verbesserung im Januar
-2. Onboarding nur Schritt 1
+1. Grafik: 2D als Standard, 3D im Januar verbessern
+2. Testrunde 2 streichen, Testrunde 1 reicht
 3. Statistik nur Match-Start/-Ende
-
-## Erster Befehl an Claude Code (sobald die Engine da ist)
-> Lies CLAUDE.md. Game-Director: Plane Woche 1 (Mehrspieler-Server mit Colyseus). Tech-Lead: Lege zuerst tools/sim.js an und miss den Ist-Stand mit balancing-sim, dann baue den Raum mit Lobby und Raum-Code.
