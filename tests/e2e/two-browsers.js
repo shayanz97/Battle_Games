@@ -66,6 +66,17 @@ async function waitHttp(url, ms = 20000) {
       await shot(a, tag('auswahl'));
       if (hasTip) await a.click('[data-tip=auswahl] [data-a=tip]');
       await a.click('.pick >> nth=0'); await b.click('.pick >> nth=1');
+      // Antippen allein startet nichts: erst „Bereit“ schließt die Wahl ab
+      await sleep(400);
+      if (await a.evaluate(() => document.getElementById('app').dataset.screen) !== 'auswahl') throw new Error('Auswahl endet schon beim Antippen');
+      if (nr === 1) {
+        // Menü: Raum-Code sichtbar, Weiterspielen führt zurück
+        await a.click('[data-a=menu]'); await a.waitForSelector('.menu .big b');
+        if ((await a.textContent('.menu .big b')).trim() !== code) throw new Error('Raum-Code im Menü fehlt');
+        await shot(a, tag('menu'));
+        await a.click('.menu [data-a=menu]'); await a.waitForSelector('.pick');
+      }
+      await a.click('[data-a=ready]'); await b.click('[data-a=ready]');
 
       const seen = new Set(['lobby', 'auswahl']); // oben schon durchlaufen (die Auswahl endet sofort, wenn beide gewählt haben)
       let sent = 0;

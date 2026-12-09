@@ -132,7 +132,8 @@ class ArenaRoom extends Room {
       if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
       slots[p.fig] = pick.card;
       this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
-      p.ready = true;
+      // ready: false = nur angetippt (zählt, wenn die Zeit abläuft); sonst ist der Spieler fertig
+      p.ready = !(msg && msg.ready === false);
       this.checkReady();
     });
     // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
@@ -205,6 +206,7 @@ class ArenaRoom extends Room {
   }
 
   onJoin(client, options, auth) {
+    client.send('time', Date.now()); // Server-Uhr, damit der Countdown auch bei falsch gehender Handy-Uhr stimmt
     client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
     const fresh = { device: stats.cleanDevice(options && options.device), feedback: 0, tut: new Set() };
     if (auth.rejoin) {
@@ -243,6 +245,7 @@ class ArenaRoom extends Room {
     if (!p) return;
     p.connected = true;
     this.event('player_back', client.sessionId, { how: 'auto' });
+    client.send('time', Date.now());
     client.send('levels', LEVEL);
     this.resync(client);
   }
