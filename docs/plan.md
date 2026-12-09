@@ -12,7 +12,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 ## 0. Blocker (Jason)
 - [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
 - [x] Grafik: Low-Poly-3D mit three.js (2026-12-06)
-- [ ] Name der Beta-Subdomain unter der vorhandenen Domain + A-Record bei Cloudflare („nur DNS“) → `docs/entscheidungen.md` — **bis Do 10.12.**
+- [x] Beta-Adresse `battlegames.tennis-shop24.com`, A-Record bei Cloudflare gesetzt (09.12.)
 - [x] VPS geprüft (09.12.): Debian 13, 1,1 GB RAM und 14 GB frei; Port 443 = nginx, Port 80 = xray. Entscheidung: vorhandener VPS hinter vorhandenem nginx, xray wird abgeschaltet
 - [x] nginx-Einstellungen angesehen (09.12.): Port 443 ist eine Weiche (stream/ssl_preread) zu ocserv (zweites VPN, bleibt) und nginx 9443; Spiel hängt sich an 9443 an, Weiche bleibt unverändert. DNS liegt bei Cloudflare. nginx-Seite angepasst und lokal hinter nachgebauter Weiche getestet
 - [ ] Arbeitsweise für den VPS: Befehle per Chat oder Rechner per Remote Control verbinden — **bis Do 10.12.**
