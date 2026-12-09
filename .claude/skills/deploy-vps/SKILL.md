@@ -7,14 +7,18 @@ description: Auslieferung von Server und Client von Battle Games auf Jasons Debi
 
 ## Wichtig vorab
 - Weg C (Jasons Wahl, 09.12.): Beta läuft auf Jasons vorhandenem VPS (Debian 13) hinter dem **vorhandenen nginx**. Kein Caddy.
-- Der VPN-Dienst xray (belegte Port 80) wird laut Jason nicht mehr genutzt und darf abgeschaltet werden. Vorher prüfen, ob nginx-Einstellungen an xray hängen (z. B. `stream`/`ssl_preread` auf 443) und diese mit Jasons Okay entfernen.
+- Der VPN-Dienst xray (belegt Port 80) wird laut Jason nicht mehr genutzt und darf abgeschaltet werden (`systemctl disable --now xray`). Dadurch wird Port 80 frei für die Zertifikats-Prüfung.
+- **Port 443 ist eine Weiche:** `/etc/nginx/ocserv-stream.conf` (`stream` + `ssl_preread`) schickt `vpn.…` und Anfragen ohne Namen an **ocserv** (zweites VPN, läuft, bleibt unangetastet) und alles andere mit Proxy Protocol an `127.0.0.1:9443`. Die Spiel-Seite hängt sich per `server_name` an 9443 – Weiche und andere Seiten (`xray-cdn`, `xray-sub`, `conf.d/xhttp-diagnostic.conf`) nicht ändern.
+- DNS der Domain liegt bei **Cloudflare** (nicht IONOS): A-Record der Spiel-Subdomain auf die VPS-IP, Proxy-Status „nur DNS“ (graue Wolke), damit Let's Encrypt und die echte Spieler-IP funktionieren.
 - Andere Seiten in nginx nicht anfassen. Vor jeder Änderung an Systemdiensten Jason fragen. Vor Änderungen an nginx: Sicherung von `/etc/nginx` und `sudo nginx -t`.
 
 ## Aufbau
 - Node 22 + Server als systemd-Dienst `battle-games` (`deploy/battle-games.service`), Benutzer `battlegames`, lauscht nur auf `127.0.0.1:2567`.
 - Ordner: Code in `/opt/battle-games/app` (git), Statistik und Feedback in `/opt/battle-games/data` (überlebt Updates, wird nie ausgeliefert).
-- nginx-Seite `deploy/nginx-battle-games.conf`: gebaute Dateien aus `client/dist`, alles andere (Matchmaking, WebSocket) an `127.0.0.1:2567`, setzt `X-Real-IP`.
-- HTTPS: `certbot --nginx -d <domain>` (Paket `python3-certbot-nginx`), erneuert sich selbst.
+- nginx-Seite `deploy/nginx-battle-games.conf`: Port 80 nur für Let's Encrypt + Umleitung; HTTPS auf `127.0.0.1:9443 ssl proxy_protocol` hinter der Weiche; gebaute Dateien aus `client/dist`, alles andere (Matchmaking, WebSocket) an `127.0.0.1:2567`, setzt `X-Real-IP` aus `$proxy_protocol_addr`.
+- HTTPS in zwei Stufen (kein `certbot --nginx`, das würde mit der Weiche auf 443 kollidieren):
+  1. `deploy/nginx-battle-games-http.conf` einspielen, `mkdir -p /var/www/letsencrypt`, `nginx -t`, reload
+  2. `certbot certonly --webroot -w /var/www/letsencrypt -d <domain>`, dann `deploy/nginx-battle-games.conf` einspielen, `nginx -t`, reload. Erneuerung läuft über den certbot-Timer, danach `systemctl reload nginx` (deploy-hook).
 - Raum-Limit pro IP liest `BG_IP_HEADER=x-real-ip` (im Dienst gesetzt).
 - Code kommt per `git pull` (Lese-Schlüssel des VPS als Deploy Key im GitHub-Repo).
 

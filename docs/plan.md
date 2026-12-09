@@ -12,9 +12,9 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 ## 0. Blocker (Jason)
 - [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
 - [x] Grafik: Low-Poly-3D mit three.js (2026-12-06)
-- [ ] Beta-Domain oder Subdomain → `docs/entscheidungen.md` — **bis Do 10.12.**
+- [ ] Name der Beta-Subdomain unter der vorhandenen Domain + A-Record bei Cloudflare („nur DNS“) → `docs/entscheidungen.md` — **bis Do 10.12.**
 - [x] VPS geprüft (09.12.): Debian 13, 1,1 GB RAM und 14 GB frei; Port 443 = nginx, Port 80 = xray. Entscheidung: vorhandener VPS hinter vorhandenem nginx, xray wird abgeschaltet
-- [ ] nginx-Einstellungen ansehen (nur lesen), damit das Abschalten von xray nichts anderes stört — **bis Do 10.12.**
+- [x] nginx-Einstellungen angesehen (09.12.): Port 443 ist eine Weiche (stream/ssl_preread) zu ocserv (zweites VPN, bleibt) und nginx 9443; Spiel hängt sich an 9443 an, Weiche bleibt unverändert. DNS liegt bei Cloudflare. nginx-Seite angepasst und lokal hinter nachgebauter Weiche getestet
 - [ ] Arbeitsweise für den VPS: Befehle per Chat oder Rechner per Remote Control verbinden — **bis Do 10.12.**
 
 ## 1. Grundlage ✅ (fertig 06.12., geplant 07.–13.12.)
@@ -66,7 +66,7 @@ Der Vorsprung geht in Qualität, nicht in neue Systeme (Liste „Nicht drin“ i
 ### Risiken
 | Risiko | Wahrscheinlichkeit | Folge | Gegenmittel |
 |---|---|---|---|
-| nginx-Einstellungen hängen an xray (eingetreten: Ports belegt) | mittel | Umbau von nginx nötig | erst lesen, Sicherung, `nginx -t`, jeder Schritt mit Jasons Okay; Ausweg: kleiner eigener VPS |
+| nginx-Weiche auf 443 (eingetreten, geklärt 09.12.) | niedrig | Spiel-Seite hängt sich nur per Name an, Weiche bleibt | Sicherung von `/etc/nginx`, `nginx -t` vor jedem reload, jeder Schritt mit Jasons Okay |
 | 3D auf älteren Handys ruckelt | mittel | schlechter erster Eindruck | Auflösung sinkt schon automatisch; sonst Details senken oder 2D als Standard (`?view=2d`) |
 | Verbindung im Mobilfunknetz bricht öfter ab | mittel | Bots übernehmen oft | Wiedereinstieg ist da; in Testrunde 1 gezielt im Mobilfunk testen |
 | Freunde haben vor Weihnachten wenig Zeit | mittel | wenig Feedback | Testrunde 1 schon am 12./13.12. |
