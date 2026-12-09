@@ -13,7 +13,8 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 - [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
 - [x] Grafik: Low-Poly-3D mit three.js (2026-12-06)
 - [ ] Beta-Domain oder Subdomain → `docs/entscheidungen.md` — **bis Do 10.12.**
-- [ ] VPS prüfen (Debian-Version, Ports 80/443 frei, RAM, Platte) und entscheiden: vorhandener oder neuer VPS — **bis Do 10.12.**
+- [x] VPS geprüft (09.12.): Debian 13, 1,1 GB RAM und 14 GB frei; Port 443 = nginx, Port 80 = xray. Entscheidung: vorhandener VPS hinter vorhandenem nginx, xray wird abgeschaltet
+- [ ] nginx-Einstellungen ansehen (nur lesen), damit das Abschalten von xray nichts anderes stört — **bis Do 10.12.**
 - [ ] Arbeitsweise für den VPS: Befehle per Chat oder Rechner per Remote Control verbinden — **bis Do 10.12.**
 
 ## 1. Grundlage ✅ (fertig 06.12., geplant 07.–13.12.)
@@ -40,8 +41,8 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 | # | Schritt | Wann | Fertig, wenn … |
 |---|---|---|---|
 | 3.3 | ✅ Pflicht-Tests: ganzes Match mit 1, 4 und 8 Clients (8 in beiden Modi), Abbruch, Determinismus | 08.12. | Alle grün (64 Tests) |
-| 3.2a | Server-Schutz vor dem Online-Gang: Limit für neue Räume pro IP (Skill `deploy-vps`) | Mi 09.12. (geht ohne Jason) | Test grün |
-| 3.2 | Deploy auf VPS: Node, Caddy (HTTPS), systemd-Dienst, Datenordner | Do 10.–Fr 11.12., sobald die Blocker erledigt sind | Seite über Beta-Domain erreichbar; **jeder Schritt an Systemdiensten nach Jasons Okay** |
+| 3.2a | ✅ Server-Schutz: höchstens 3 offene und 10 neue Räume pro IP in 10 Minuten; Dienst- und nginx-Dateien in `deploy/` | 09.12. | Test grün (68 Tests) |
+| 3.2 | Deploy auf VPS: xray aus, Node 22, systemd-Dienst, nginx-Seite, certbot (HTTPS), Datenordner | Do 10.–Fr 11.12., sobald die Blocker erledigt sind | Seite über Beta-Domain erreichbar; **jeder Schritt an Systemdiensten nach Jasons Okay** |
 | 3.1 | Handy-Test der 3D-Ansicht auf echtem Mittelklasse-Handy (Jason), dann nachbessern | Fr 11.–Sa 12.12. | Läuft flüssig; sonst Auflösung/Details senken oder 2D als Standard |
 | 3.4 | Testrunde 1 mit 2–3 Freunden | Sa 12.–So 13.12. | Link funktioniert, Feedback gesammelt (`npm run stats`) |
 
@@ -65,7 +66,7 @@ Der Vorsprung geht in Qualität, nicht in neue Systeme (Liste „Nicht drin“ i
 ### Risiken
 | Risiko | Wahrscheinlichkeit | Folge | Gegenmittel |
 |---|---|---|---|
-| Port 443 auf dem VPS belegt (z. B. VPN) | mittel | Deploy dort nicht möglich | kleiner eigener VPS |
+| nginx-Einstellungen hängen an xray (eingetreten: Ports belegt) | mittel | Umbau von nginx nötig | erst lesen, Sicherung, `nginx -t`, jeder Schritt mit Jasons Okay; Ausweg: kleiner eigener VPS |
 | 3D auf älteren Handys ruckelt | mittel | schlechter erster Eindruck | Auflösung sinkt schon automatisch; sonst Details senken oder 2D als Standard (`?view=2d`) |
 | Verbindung im Mobilfunknetz bricht öfter ab | mittel | Bots übernehmen oft | Wiedereinstieg ist da; in Testrunde 1 gezielt im Mobilfunk testen |
 | Freunde haben vor Weihnachten wenig Zeit | mittel | wenig Feedback | Testrunde 1 schon am 12./13.12. |

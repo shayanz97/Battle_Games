@@ -12,6 +12,7 @@ const E = require('../engine/arena-engine.js');
 const V = require('./views.js');
 const { cleanPick, cleanOrders } = require('./validate.js');
 const stats = require('./stats.js');
+const limits = require('./limits.js');
 
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
@@ -182,9 +183,16 @@ class ArenaRoom extends Room {
   }
   districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
 
-  onAuth(client, options = {}) {
+  onAuth(client, options = {}, context = {}) {
     const name = cleanName(options.name);
     if (!name) throw new ServerError(400, `Bitte einen Namen mit 1 bis ${NAME_MAX} Zeichen angeben.`);
+    // Wer als Erster beitritt, hat den Raum erstellt: Limit pro IP prüfen und zählen
+    if (!this.hostIp && this.state.players.size === 0 && this.state.phase === 'lobby') {
+      const ip = limits.ipOf(context), why = limits.checkCreate(ip);
+      if (why) throw new ServerError(429, why);
+      limits.roomOpened(ip);
+      this.hostIp = ip;
+    }
     const same = [...this.state.players.entries()].find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
     if (this.state.phase === 'lobby') {
       if (same) throw new ServerError(409, 'Der Name ist in diesem Raum schon vergeben.');
@@ -271,6 +279,7 @@ class ArenaRoom extends Room {
   }
 
   onDispose() {
+    if (this.hostIp) limits.roomClosed(this.hostIp);
     // Match ohne Ende: alle sind gegangen oder der Server wird beendet
     if (this.match && this.state.phase !== 'ende')
       stats.track('match_abort', { room: this.roomId, mode: this.state.mode, phase: this.state.phase, day: this.state.day, ms: Date.now() - this.startedAt });

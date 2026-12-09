@@ -1,0 +1,29 @@
+# systemd-Dienst für den Spielserver (Schritt 3.2). Ablage: /etc/systemd/system/battle-games.service
+# Der Server lauscht nur intern; nach außen spricht nur nginx.
+[Unit]
+Description=Battle Games Spielserver
+After=network.target
+
+[Service]
+Type=simple
+User=battlegames
+Group=battlegames
+WorkingDirectory=/opt/battle-games/app
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=2567
+Environment=BG_DATA=/opt/battle-games/data
+# nginx setzt X-Real-IP auf die echte Adresse des Spielers (für das Raum-Limit pro IP)
+Environment=BG_IP_HEADER=x-real-ip
+ExecStart=/usr/bin/node server/index.js
+Restart=on-failure
+RestartSec=3
+# Absichern: nur der Datenordner ist beschreibbar
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/battle-games/data
+
+[Install]
+WantedBy=multi-user.target
