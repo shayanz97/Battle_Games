@@ -1,0 +1,475 @@
+// Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Match und ist der einzige Ort, an dem gerechnet wird.
+// Lobby mit 4-stelligem Raum-Code, Namen, Partnerwahl, Host, Start (Schritt 1.5).
+// Phasen in der Reihenfolge der Engine (Schritt 1.6):
+//   auswahl → tag → bilanz → nacht → morgen → tag → … → ende
+// Nachrichten an Clients (Schritt 2.1, siehe views.js): board bei jedem Phasenwechsel, day + snap im Kampf.
+// Verbindungsabbruch (Schritt 2.3): Platz spielt sofort ein Bot. Zurück auf zwei Wegen:
+//   1. automatisch: die SDK verbindet sich nach einem Wackler selbst neu (RECONNECT_SEC lang)
+//   2. per Name + Raum-Code: wer im laufenden Match mit dem Namen eines getrennten Spielers beitritt, übernimmt seinen Platz
+const { Room, ServerError } = require('@colyseus/core');
+const { schema, t } = require('@colyseus/schema');
+const E = require('../engine/arena-engine.js');
+const V = require('./views.js');
+const { cleanPick, cleanOrders } = require('./validate.js');
+const stats = require('./stats.js');
+const limits = require('./limits.js');
+
+const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
+const NAME_MAX = 16;
+const MODES = ['quick', 'classic'];
+// Phasenlängen in ms. Dieselben Zeiten rechnet die Engine in m.durationSec (scoreDay).
+// tick = echte Zeit pro stepDay (CFG.dt = 0,1 s Spielzeit), steps = Kampfschritte pro tick (1 = Echtzeit).
+// Tests verkürzen die Zeiten und erhöhen steps (Zeitraffer); die Colyseus-Uhr löst nur etwa 50 ms auf.
+const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
+// Höchstens so viele Nachrichten pro Sekunde je Client, sonst wird er getrennt (Schutz gegen Fluten)
+const MAX_MSG_PER_SEC = 20;
+// So lange darf sich ein Client nach einem Abbruch automatisch neu verbinden (Sekunden)
+const RECONNECT_SEC = 30;
+// Einstieg (Skill onboarding-ladder): ab welchem Level ein Spieler welche Nacht-Entscheidungen selbst trifft
+// Match 1: Betreuer übernimmt die Nacht · ab Match 2: eigene Nacht, Mentor und Training · ab Match 3: Bündnisse · ab Match 4: Klassisch
+const LEVEL = { nacht: 1, mentor: 1, buendnis: 2, klassisch: 3 };
+const LEVEL_MAX = 9;
+const levelOf = v => (Number.isInteger(v) ? Math.min(LEVEL_MAX, Math.max(0, v)) : LEVEL_MAX); // ohne Angabe: erfahren
+
+const Player = schema({
+  name: t.string(),
+  host: t.boolean(),
+  connected: t.boolean(),
+  district: t.string(), // leer bis zum Start, dann 'erz' | 'gru' | 'sal' | 'fun'
+  fig: t.number(),      // Platz im Distrikt (0 oder 1), -1 bis zum Start
+  partner: t.string(),  // sessionId des Wunschpartners in der Lobby ('' = keiner); Team nur bei gegenseitiger Wahl
+  ready: t.boolean(),   // Eingabe für die laufende Phase abgegeben
+  level: t.number(),    // gespielte Matches laut Client (0 = erstes Match), höchstens LEVEL_MAX
+}, 'Player');
+
+const ArenaState = schema({
+  code: t.string(),
+  phase: t.string(),    // 'lobby' | 'auswahl' | 'tag' | 'bilanz' | 'nacht' | 'morgen' | 'ende'
+  mode: t.string(),     // 'quick' | 'classic'
+  day: t.number(),
+  deadline: t.number(), // Ende der Phase (Server-Zeit in ms), 0 = ohne Zeitlimit
+  winner: t.string(),   // Sieger-Distrikt, sobald das Match zu Ende ist
+  players: t.map(Player),
+}, 'ArenaState');
+
+// Belegte Raum-Codes dieses Server-Prozesses
+const usedCodes = new Set();
+function newCode() {
+  if (usedCodes.size >= 9000) throw new ServerError(503, 'Gerade sind alle Räume belegt.');
+  let c;
+  do c = String(1000 + Math.floor(Math.random() * 9000)); while (usedCodes.has(c));
+  usedCodes.add(c);
+  return c;
+}
+
+function cleanName(n) {
+  if (typeof n !== 'string') return null;
+  n = n.replace(/\s+/g, ' ').trim();
+  return n.length >= 1 && n.length <= NAME_MAX ? n : null;
+}
+
+// Plätze verteilen. Wer sich in der Lobby gegenseitig als Partner gewählt hat, bildet ein Team
+// und teilt sich einen Distrikt. Alle anderen spielen allein in einem Distrikt; reichen die
+// 4 Distrikte nicht, werden Spieler ohne Partner zufällig zu zweit zusammengelegt.
+// Welches Team welchen Distrikt bekommt, ist zufällig.
+// partnerOf: { id: id des Wunschpartners }
+function assignSeats(ids, partnerOf, rng) {
+  const done = new Set(), units = [];
+  for (const a of ids) {
+    if (done.has(a)) continue;
+    const b = partnerOf[a];
+    if (b && b !== a && ids.includes(b) && !done.has(b) && partnerOf[b] === a) { units.push([a, b]); done.add(b); }
+    else units.push([a]);
+    done.add(a);
+  }
+  let order = rng.shuffle(units);
+  while (order.length > 4) {
+    const solos = order.filter(u => u.length === 1), [x, y] = solos;
+    order = order.filter(u => u !== y).map(u => (u === x ? [x[0], y[0]] : u));
+  }
+  const districts = rng.shuffle(E.D), seats = {};
+  order.forEach((u, i) => u.forEach((id, f) => { seats[id] = { district: districts[i], fig: f }; }));
+  return seats;
+}
+
+class ArenaRoom extends Room {
+  onCreate(options = {}) {
+    this.maxClients = MAX_PLAYERS;
+    this.maxMessagesPerSecond = MAX_MSG_PER_SEC;
+    this.roomId = newCode();
+    this.setState(new ArenaState());
+    this.state.code = this.roomId;
+    this.state.phase = 'lobby';
+    this.state.mode = MODES.includes(options.mode) && (options.mode === 'quick' || levelOf(options.level) >= LEVEL.klassisch) ? options.mode : 'quick';
+    this.state.day = 0;
+    this.state.deadline = 0;
+    this.state.winner = '';
+    this.match = null;
+    this.pending = {}; // offene automatische Rückkehr je sessionId
+    this.phaseLog = ['lobby'];
+    this.meta = {}; // je sessionId: Geräte-Kennung, Feedback-Zähler, gemeldete Einstiegs-Schritte (nicht im State)
+
+    this.onMessage('mode', (client, mode) => {
+      if (this.state.phase !== 'lobby' || !this.isHost(client) || !MODES.includes(mode)) return;
+      if (mode === 'classic' && this.state.players.get(client.sessionId).level < LEVEL.klassisch) return;
+      this.state.mode = mode;
+    });
+    // Wunschpartner wählen (sessionId eines anderen Spielers) oder mit '' zurücknehmen
+    this.onMessage('partner', (client, id) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'lobby' || !p || typeof id !== 'string') return;
+      if (id === '' || (id !== client.sessionId && this.state.players.has(id))) p.partner = id;
+    });
+    this.onMessage('start', client => {
+      if (this.state.phase !== 'lobby' || !this.isHost(client)) return;
+      this.startMatch();
+    });
+    // Auswahl: jeder Spieler wählt eine Karte für seine Figur und ob sie trainiert wird
+    this.onMessage('pick', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'auswahl' || !p) return;
+      const pick = cleanPick(this.match, p.district, msg), slots = this.picks[p.district];
+      if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
+      slots[p.fig] = pick.card;
+      this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
+      p.ready = true;
+      this.checkReady();
+    });
+    // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
+    this.onMessage('orders', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'nacht' || !p || !this.districtOf(p).alive) return;
+      if (p.level < LEVEL.nacht) return; // erstes Match: der Betreuer entscheidet
+      const o = cleanOrders(this.match, p.district, p.fig, msg);
+      if (!o) return client.send('rejected', { type: 'orders' });
+      this.orders[client.sessionId] = o;
+      p.ready = true;
+      this.sendLiveNight(client.sessionId, p, o);
+      this.checkReady();
+    });
+    // Einstieg: Hinweis gezeigt ({ id }) oder weggetippt ({ id, done: true }); je Spieler und Hinweis einmal
+    this.onMessage('tut', (client, msg) => {
+      const p = this.state.players.get(client.sessionId), m = this.meta[client.sessionId];
+      const id = msg && msg.id, done = !!(msg && msg.done), key = id + (done ? ':done' : '');
+      if (!p || !m || !Object.hasOwn(stats.TUTORIAL, id) || m.tut.has(key)) return;
+      m.tut.add(key);
+      stats.track('tutorial_step', { room: this.roomId, device: m.device, level: p.level, id, step: stats.TUTORIAL[id], done });
+    });
+    // Feedback-Knopf: freier Text, höchstens FEEDBACK_PER_PLAYER pro Spieler und Raum
+    this.onMessage('feedback', (client, msg) => {
+      const p = this.state.players.get(client.sessionId), m = this.meta[client.sessionId];
+      const text = stats.cleanFeedback(msg && msg.text);
+      if (!p || !m || !text || m.feedback >= stats.FEEDBACK_PER_PLAYER) return client.send('feedbackDone', { ok: false });
+      m.feedback++;
+      stats.feedback({ room: this.roomId, name: p.name, device: m.device, level: p.level, phase: this.state.phase, day: this.state.day, mode: this.state.mode, text });
+      client.send('feedbackDone', { ok: true });
+    });
+    // Tag: Verrat am Bündnispartner
+    this.onMessage('betray', client => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || p.level < LEVEL.buendnis) return;
+      E.betray(this.match, this.battle, p.district);
+    });
+  }
+
+  // Fehler in Nachrichten oder Timern: protokollieren, der Raum läuft weiter
+  onUncaughtException(err, method) { console.error(`[Raum ${this.roomId}] Fehler in ${method}:`, err && (err.cause || err)); }
+
+  // Spieler-Ereignis während eines laufenden Matches (Lobby und Ende zählen nicht)
+  event(ev, sid, extra = {}) {
+    if (!this.match || this.state.phase === 'ende') return;
+    const p = this.state.players.get(sid), m = this.meta[sid];
+    stats.track(ev, { room: this.roomId, device: m ? m.device : '', phase: this.state.phase, day: this.state.day, level: p ? p.level : null, ...extra });
+  }
+  districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
+
+  onAuth(client, options = {}, context = {}) {
+    const name = cleanName(options.name);
+    if (!name) throw new ServerError(400, `Bitte einen Namen mit 1 bis ${NAME_MAX} Zeichen angeben.`);
+    // Wer als Erster beitritt, hat den Raum erstellt: Limit pro IP prüfen und zählen
+    if (!this.hostIp && this.state.players.size === 0 && this.state.phase === 'lobby') {
+      const ip = limits.ipOf(context), why = limits.checkCreate(ip);
+      if (why) throw new ServerError(429, why);
+      limits.roomOpened(ip);
+      this.hostIp = ip;
+    }
+    const same = [...this.state.players.entries()].find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
+    if (this.state.phase === 'lobby') {
+      if (same) throw new ServerError(409, 'Der Name ist in diesem Raum schon vergeben.');
+      return { name };
+    }
+    // Laufendes Match: nur Wiedereinstieg auf den Platz eines getrennten Spielers mit genau diesem Namen
+    if (!same) throw new ServerError(409, 'Das Match läuft schon. Wiedereinstieg nur mit deinem Namen aus diesem Match.');
+    if (same[1].connected) throw new ServerError(409, 'Dieser Spieler ist noch verbunden.');
+    return { name, rejoin: same[0] };
+  }
+
+  onJoin(client, options, auth) {
+    client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
+    const fresh = { device: stats.cleanDevice(options && options.device), feedback: 0, tut: new Set() };
+    if (auth.rejoin) {
+      this.meta[client.sessionId] = this.meta[auth.rejoin] || fresh; // gleiche Kennung und Zähler wie vorher
+      delete this.meta[auth.rejoin];
+      this.rejoin(client, auth.rejoin);
+      return this.event('player_back', client.sessionId, { how: 'name' });
+    }
+    this.meta[client.sessionId] = fresh;
+    const p = new Player();
+    p.name = auth.name;
+    p.host = this.state.players.size === 0;
+    p.connected = true;
+    p.district = '';
+    p.fig = -1;
+    p.partner = '';
+    p.ready = false;
+    p.level = levelOf(options && options.level);
+    this.state.players.set(client.sessionId, p);
+  }
+
+  // Verbindung ohne Abmeldung verloren: Bot übernimmt sofort, automatische Rückkehr erlaubt
+  onDrop(client) {
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    p.connected = false;
+    this.checkReady();
+    this.event('player_drop', client.sessionId);
+    const wait = this.allowReconnection(client, RECONNECT_SEC);
+    this.pending[client.sessionId] = wait;
+    if (wait && wait.catch) wait.catch(() => {});
+  }
+  onReconnect(client) {
+    delete this.pending[client.sessionId];
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    p.connected = true;
+    this.event('player_back', client.sessionId, { how: 'auto' });
+    client.send('levels', LEVEL);
+    this.resync(client);
+  }
+  // Wiedereinstieg per Name: Platz (Distrikt, Figur, Host) auf die neue Verbindung umziehen
+  rejoin(client, oldId) {
+    const old = this.state.players.get(oldId), sid = client.sessionId;
+    const wait = this.pending[oldId];
+    delete this.pending[oldId];
+    if (wait && wait.reject) wait.reject(); // alte automatische Rückkehr abbrechen
+    const p = new Player();
+    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready', 'level']) p[k] = old[k];
+    p.connected = true;
+    this.state.players.delete(oldId);
+    this.state.players.set(sid, p);
+    const seat = this.seatOf[p.district];
+    if (seat) seat[p.fig] = sid;
+    if (this.orders && this.orders[oldId]) { this.orders[sid] = this.orders[oldId]; delete this.orders[oldId]; }
+    this.resync(client);
+  }
+
+  onLeave(client) {
+    delete this.pending[client.sessionId];
+    const p = this.state.players.get(client.sessionId);
+    if (!p) return;
+    if (this.state.phase === 'lobby') {
+      this.state.players.delete(client.sessionId);
+      for (const q of this.state.players.values()) if (q.partner === client.sessionId) q.partner = '';
+      if (p.host) { const next = this.state.players.values().next().value; if (next) next.host = true; }
+    } else {
+      p.connected = false; // Bot übernimmt; Wiedereinstieg per Name bleibt möglich
+      this.checkReady();
+      this.event('player_leave', client.sessionId);
+    }
+  }
+
+  onDispose() {
+    if (this.hostIp) limits.roomClosed(this.hostIp);
+    // Match ohne Ende: alle sind gegangen oder der Server wird beendet
+    if (this.match && this.state.phase !== 'ende')
+      stats.track('match_abort', { room: this.roomId, mode: this.state.mode, phase: this.state.phase, day: this.state.day, ms: Date.now() - this.startedAt });
+    usedCodes.delete(this.roomId);
+    if (this.timer) this.timer.clear();
+    if (this.tickTimer) this.tickTimer.clear();
+  }
+
+  isHost(client) { const p = this.state.players.get(client.sessionId); return !!(p && p.host); }
+
+  startMatch() {
+    const seed = 1 + Math.floor(Math.random() * 1e9);
+    const ids = [...this.state.players.keys()];
+    const partnerOf = Object.fromEntries(ids.map(id => [id, this.state.players.get(id).partner]));
+    const seats = assignSeats(ids, partnerOf, E.makeRng(seed));
+    this.seatOf = {};
+    ids.forEach(id => {
+      const p = this.state.players.get(id), st = seats[id];
+      p.district = st.district; p.fig = st.fig;
+      (this.seatOf[st.district] = this.seatOf[st.district] || [null, null])[st.fig] = id;
+    });
+    this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
+    this.seed = seed;
+    this.startedAt = Date.now();
+    const ps = [...this.state.players.values()];
+    stats.track('match_start', {
+      room: this.roomId, mode: this.state.mode, players: ps.length, districts: Object.keys(this.seatOf).length,
+      teams: Object.values(this.seatOf).filter(s => s[0] && s[1]).length, newbies: ps.filter(p => p.level === 0).length,
+      levels: ps.map(p => p.level), devices: ids.map(id => this.meta[id] && this.meta[id].device).filter(Boolean),
+    });
+    // Nicht sperren: ein gesperrter Raum ließe auch keinen Wiedereinstieg per Code zu. Wer ab jetzt hinein darf,
+    // entscheidet onAuth (nur Wiedereinstieg auf den Platz eines getrennten Spielers). Mehr Verbindungen zulassen,
+    // damit ein Spieler per Name zurück kann, während seine alte Verbindung noch auf automatische Rückkehr wartet.
+    this.maxClients = MAX_PLAYERS * 2;
+    this.broadcast('started', { seed });
+    this.startAuswahl();
+  }
+
+  // ---------- Phasen ----------
+  setPhase(phase, ms, next) {
+    if (this.timer) this.timer.clear();
+    this.timer = null; this.next = next;
+    this.state.phase = phase;
+    this.phaseLog.push(phase);
+    this.state.deadline = ms ? Date.now() + ms : 0;
+    for (const p of this.state.players.values()) p.ready = false;
+    if (ms) this.timer = this.clock.setTimeout(() => this.endPhase(phase), ms);
+  }
+  endPhase(phase) {
+    if (this.state.phase !== phase || !this.next) return;
+    const next = this.next; this.next = null;
+    if (this.timer) { this.timer.clear(); this.timer = null; }
+    next();
+  }
+  // Haben alle verbundenen Spieler, die in dieser Phase etwas eingeben können, abgegeben? Dann sofort weiter.
+  checkReady() {
+    const ph = this.state.phase;
+    if (ph !== 'auswahl' && ph !== 'nacht') return;
+    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.decides(p)));
+    if (need.length && need.every(p => p.ready)) this.endPhase(ph);
+  }
+
+  startAuswahl() {
+    const m = this.match;
+    this.picks = {}; this.train = {};
+    for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; }
+    this.setPhase('auswahl', TIMING.auswahl, () => this.endAuswahl());
+    this.sendBoards();
+    for (const c of this.clients) this.sendOffers(c);
+  }
+  sendOffers(c) {
+    const m = this.match, p = this.state.players.get(c.sessionId); if (!p) return;
+    c.send('offers', { district: p.district, fig: p.fig, cards: m.offers[p.district].map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
+  }
+  endAuswahl() {
+    const m = this.match;
+    for (const d of Object.keys(this.seatOf)) {
+      const picks = E.fillPicks(m, d, this.picks[d]);
+      // Training nur für Figuren, die ein Mensch selbst gewählt hat; Zeit abgelaufen → Bot-Wahl ohne Training
+      const train = [0, 1].filter(i => this.picks[d][i] && this.train[d][i]);
+      E.setPicks(m, d, picks, train);
+    }
+    this.startDay();
+  }
+
+  startDay() {
+    const m = this.match;
+    const b = this.battle = E.setupDay(m);
+    b.vis = true; // Anzeige-Effekte (Treffer, Schaden) erzeugen; ändert keine Regeln und keinen Zufall
+    this.state.day = m.day;
+    this.setPhase('tag', 0, () => this.endDay());
+    this.sendBoards();
+    this.broadcast('day', V.dayInfo(m, b));
+    const sent = new WeakSet();
+    this.tickTimer = this.clock.setInterval(() => {
+      for (let i = 0; i < TIMING.steps && !b.done; i++) E.stepDay(m, b);
+      this.broadcast('snap', V.snapshot(b, sent));
+      if (b.done) { this.tickTimer.clear(); this.tickTimer = null; this.endPhase('tag'); }
+    }, TIMING.tick);
+  }
+  endDay() {
+    const m = this.match, b = this.battle;
+    this.dayResult = E.scoreDay(m, b);
+    if (b.finale) E.finaleEnd(m);
+    this.setPhase('bilanz', TIMING.bilanz, () => (m.ended ? this.finish() : this.startNight()));
+    this.sendBoards({ dayResult: this.dayResult });
+  }
+
+  // Trifft dieser Spieler heute Nacht selbst Entscheidungen?
+  decides(p) { return p.connected && p.level >= LEVEL.nacht && this.districtOf(p).alive; }
+  startNight() {
+    this.orders = {};
+    // Entscheidet niemand selbst (nur Neulinge), ist die Nacht nur eine kurze Anzeige
+    const anyone = [...this.state.players.values()].some(p => this.decides(p));
+    this.setPhase('nacht', anyone ? TIMING.nacht : TIMING.bilanz, () => this.endNight());
+    this.sendBoards();
+  }
+  endNight() {
+    const m = this.match, ordersBy = {};
+    for (const x of E.aliveDistricts(m)) {
+      const seat = this.seatOf[x.d]; if (!seat) continue;
+      const parts = [0, 1].map(fig => {
+        const id = seat[fig], p = id && this.state.players.get(id);
+        return { fig, p, o: p && p.connected ? this.orders[id] || null : null };
+      });
+      // Wer Bündnisse noch nicht kennt, schließt sich der Wahl des Partners an (sonst blockiert die Einigungsregel)
+      const lead = parts.find(x => x.o && x.p.level >= LEVEL.buendnis);
+      for (const x of parts) if (x.o && x.p.level < LEVEL.buendnis) {
+        x.o = { ...x.o, allyOffer: lead ? lead.o.allyOffer : null, allyAccept: lead ? lead.o.allyAccept : null };
+      }
+      const o = E.mergeOrders(m, x.d, parts);
+      if (o) ordersBy[x.d] = o;
+    }
+    this.nightResult = E.night(m, ordersBy);
+    this.startMorning();
+  }
+
+  startMorning() {
+    const m = this.match;
+    this.fallen = E.morning(m);
+    this.setPhase('morgen', TIMING.morgen, () => (m.ended ? this.finish() : this.startDay()));
+    const nr = this.nightResult || {};
+    this.sendBoards({
+      fallen: this.fallen.map(f => ({ k: V.figKey(m, f), d: f.d, name: f.c.name })), // Gongschlag
+      chute: nr.chute ? { d: nr.chute.d, k: V.figKey(m, nr.chute.fig) } : null,    // Airdrop
+      allyBy: nr.allyBy || {},
+    });
+  }
+
+  finish() {
+    const m = this.match;
+    this.setPhase('ende', 0, null);
+    this.state.winner = m.winner ? m.winner.d : '';
+    const ps = [...this.state.players.values()];
+    stats.track('match_end', {
+      room: this.roomId, mode: this.state.mode, days: m.day, ms: Date.now() - this.startedAt, winner: this.state.winner,
+      humanWinner: !!this.seatOf[this.state.winner], players: ps.length, connected: ps.filter(p => p.connected).length,
+    });
+    const result = { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day };
+    this.sendBoards(result);
+    this.broadcast('result', result);
+  }
+
+  // ---------- Nachrichten an Clients ----------
+  // board an jeden Spieler einzeln (privater Teil nur für den eigenen Distrikt), mit neuen Log-Zeilen
+  sendBoards(extra = {}) {
+    const m = this.match, log = m.log.slice(this.logSent || 0);
+    this.logSent = m.log.length;
+    for (const c of this.clients) {
+      const p = this.state.players.get(c.sessionId);
+      c.send('board', V.board(m, p && p.district, this.state.phase, { ...extra, log }));
+    }
+  }
+  // Nach Rückkehr: aktuellen Stand an genau diesen Client (ganzes Log, Angebot oder laufender Kampftag)
+  resync(c) {
+    const m = this.match, p = this.state.players.get(c.sessionId), ph = this.state.phase;
+    if (!m || !p) return;
+    c.send('board', V.board(m, p.district, ph, { log: m.log.slice(), resync: true }));
+    if (ph === 'auswahl') this.sendOffers(c);
+    if (ph === 'tag' && this.battle) c.send('day', V.dayInfo(m, this.battle));
+    if (ph === 'ende') c.send('result', { winner: this.state.winner, places: Object.fromEntries(m.districts.map(x => [x.d, x.place])), days: m.day });
+  }
+  // Nacht live: Partner sieht die gemeinsamen Entscheidungen, angefragter Distrikt sieht das Bündnis-Angebot
+  sendLiveNight(id, p, o) {
+    const seat = this.seatOf[p.district], partner = seat && seat[1 - p.fig];
+    const c = partner && this.clients.getById(partner);
+    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null });
+    if (typeof o.allyOffer === 'string' && o.allyOffer !== p.district && this.seatOf[o.allyOffer])
+      for (const tid of this.seatOf[o.allyOffer]) { const tc = tid && this.clients.getById(tid); if (tc) tc.send('allyOffer', { from: p.district, name: p.name }); }
+  }
+}
+
+module.exports = { LEVEL, ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };

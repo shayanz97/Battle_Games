@@ -1,0 +1,41 @@
+// Eingaben der Clients prüfen (Schritt 2.2). Alles, was nicht exakt passt, wird verworfen.
+// Regeln (Gunst reicht? Figur aktiv? Heilgrenze?) prüft danach die Engine selbst; hier geht es um Form und Zuständigkeit:
+// jeder Spieler darf nur für seinen Distrikt und nur für seine eigene Figur entscheiden.
+const E = require('../engine/arena-engine.js');
+
+const ACTS = ['skill', 'rest', 'partner'];
+const MAX_BUY = 3;
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// Ein anderer, noch lebender Distrikt?
+function otherAlive(m, d, v) { return typeof v === 'string' && v !== d && m.districts.some(x => x.d === v && x.alive); }
+
+// Kartenwahl: { card, train }
+function cleanPick(m, d, msg) {
+  if (!isObj(msg) || typeof msg.card !== 'string' || !m.offers[d] || !m.offers[d].includes(msg.card)) return null;
+  return { card: msg.card, train: msg.train === true };
+}
+
+// Nachtbefehle eines Spielers (Format wie botOrders). Rückgabe: sauberes Objekt oder null.
+// Fehlende Angaben bedeuten: keine Heilung, kein Bündnis, Ziel-Distrikt ohne Meinung.
+function cleanOrders(m, d, fig, msg) {
+  const x = m.districts.find(y => y.d === d);
+  if (!isObj(msg) || !x) return null;
+  const o = { target: -1, act: {}, mentor: msg.mentor === true, buy: [], allyOffer: null, allyAccept: null };
+  if (Number.isInteger(msg.target) && msg.target >= 0 && msg.target < x.figs.length) o.target = msg.target;
+  if (isObj(msg.act) && ACTS.includes(msg.act[fig])) o.act[fig] = msg.act[fig];
+  if (Array.isArray(msg.buy)) {
+    for (const b of msg.buy.slice(0, MAX_BUY)) {
+      if (!isObj(b)) continue;
+      if (b.k === 'heal' && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
+      else if ((b.k === 'weapon' || b.k === 'food') && b.i === fig) o.buy.push({ k: b.k, i: fig }); // nur für die eigene Figur
+    }
+  }
+  if (msg.mark === null || otherAlive(m, d, msg.mark)) o.mark = msg.mark; // sonst: keine Meinung zum Ziel-Distrikt
+  if (otherAlive(m, d, msg.allyOffer)) o.allyOffer = msg.allyOffer;
+  if (otherAlive(m, d, msg.allyAccept)) o.allyAccept = msg.allyAccept;
+  if (Array.isArray(msg.rush) && msg.rush.includes(fig)) o.rush = [fig];
+  return o;
+}
+
+module.exports = { cleanPick, cleanOrders, otherAlive, MAX_BUY };
