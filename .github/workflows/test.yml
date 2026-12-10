@@ -1,0 +1,22 @@
+# Tests bei jedem PR und jedem Push auf main: grüner Haken = darf gemergt werden.
+# Hat keinen Zugang zum Server; das Update holt sich der VPS selbst (deploy/update.sh).
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build

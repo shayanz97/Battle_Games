@@ -17,7 +17,7 @@ test.after(async () => { await server.gracefullyShutdown(false); });
 
 function listen(r) {
   r.log = { boards: [], offers: 0, days: 0, result: null };
-  r.onMessage('started', () => {}); r.onMessage('levels', () => {});
+  r.onMessage('started', () => {}); r.onMessage('levels', () => {}); r.onMessage('time', () => {});
   r.onMessage('board', o => r.log.boards.push(o));
   r.onMessage('offers', () => { r.log.offers++; });
   r.onMessage('day', () => { r.log.days++; });
@@ -173,4 +173,24 @@ test('Seite neu geladen: Rückkehr per Name, obwohl die alte Verbindung noch auf
   await wait(100);
   assert.ok(room.state.players.get(newId).connected, 'neuer Platz bleibt verbunden');
   await leaveAll([rooms[0], again]);
+});
+
+test('Kartenwahl: Antippen (ready: false) beendet die Auswahl nicht, erst „Bereit“; Server schickt seine Uhrzeit', async () => {
+  const times = [];
+  const solo = listen(await new Client(URL).create('arena', { name: 'Solo' }));
+  solo.onMessage('time', t => times.push(t));
+  await wait();
+  solo.send('start');
+  await until(() => solo.state.phase === 'auswahl', 'Auswahl');
+  await wait(50);
+  const room = serverRoom(solo), me = solo.state.players.get(solo.sessionId);
+  const card = room.match.offers[me.district][me.fig];
+  solo.send('pick', { card, ready: false });
+  await wait(300);
+  assert.strictEqual(room.state.phase, 'auswahl', 'nur angetippt: Auswahl läuft weiter');
+  assert.strictEqual(room.picks[me.district][me.fig], card, 'angetippte Karte zählt, falls die Zeit abläuft');
+  solo.send('pick', { card });
+  await until(() => room.state.phase === 'tag', 'Tag nach „Bereit“', 2000);
+  assert.ok(times.length >= 1 && Math.abs(times[0] - Date.now()) < 5000, 'Server-Uhrzeit beim Beitritt');
+  await solo.leave();
 });

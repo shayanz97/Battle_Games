@@ -1,0 +1,7 @@
+# Neustart des Spiel-Servers auf Anforderung von update.sh. Ablage: /etc/systemd/system/
+[Unit]
+Description=Battle Games: Spiel-Server neu starten
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl restart battle-games.service

@@ -13,7 +13,10 @@ if (require.main === module) {
     console.log('BG_FAST: kurze Phasen, Kampf in 4-facher Geschwindigkeit');
   }
   const port = +process.env.PORT || 2567, host = process.env.HOST || '127.0.0.1';
-  createServer().listen(port, host).then(() => console.log(`Battle Games Server läuft auf ${host}:${port}`));
+  createServer().listen(port, host).then(() => {
+    require('./live.js').start(); // data/live.json für das automatische Update
+    console.log(`Battle Games Server läuft auf ${host}:${port}`);
+  });
 }
 
 module.exports = { createServer };

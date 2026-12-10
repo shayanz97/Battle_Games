@@ -22,7 +22,7 @@ async function roomWith(n, mode) {
   for (const r of rooms) {
     r.log = { phases: [], offers: null, result: null, rejected: 0, boards: [], days: [], snaps: [], partner: [], ally: [] };
     r.onStateChange(st => { if (r.log.phases[r.log.phases.length - 1] !== st.phase) r.log.phases.push(st.phase); });
-    r.onMessage('started', () => {}); r.onMessage('levels', () => {});
+    r.onMessage('started', () => {}); r.onMessage('levels', () => {}); r.onMessage('time', () => {});
     r.onMessage('offers', o => { r.log.offers = o; });
     r.onMessage('result', o => { r.log.result = o; });
     r.onMessage('rejected', () => { r.log.rejected++; });

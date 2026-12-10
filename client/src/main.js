@@ -17,7 +17,7 @@ const saved0 = JSON.parse(sessionStorage.getItem('battlegames.session') || 'null
 const S = {
   room: null, error: '', busy: false,
   form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '', fbtext: '' }, // Eingaben überleben Neuzeichnen
-  offers: null, pick: null, train: false, pickRejected: false,
+  offers: null, pick: null, train: false, pickRejected: false, picked: false, menu: false, clock: 0,
   board: null, log: [], day: null, dayResult: null, morning: null, result: null,
   partner: null, allyOffers: [], draft: null, sent: false,
   levels: null, lex: false, // Freischalt-Stufen vom Server · Regel-Lexikon offen
@@ -76,9 +76,10 @@ function attach(room) {
   room.onStateChange(() => render());
   room.onMessage('started', () => {});
   room.onMessage('levels', l => { S.levels = l; render(); });
+  room.onMessage('time', t => { S.clock = t - Date.now(); }); // Abstand Server-Uhr zu Handy-Uhr
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
-  room.onMessage('offers', o => { S.offers = o; S.pick = null; S.train = false; S.pickRejected = false; render(); });
-  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
+  room.onMessage('offers', o => { S.offers = o; S.pick = null; S.train = false; S.pickRejected = false; S.picked = false; render(); });
+  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picked = false; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
   room.onMessage('board', b => {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
@@ -105,7 +106,7 @@ function attach(room) {
   render();
 }
 function reset() {
-  Object.assign(S, { room: null, offers: null, pick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
+  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
 }
 async function run(fn) {
   S.busy = true; S.error = ''; render();
@@ -134,8 +135,12 @@ const actions = {
   partner: el => S.room.send('partner', me().partner === el.dataset.id ? '' : el.dataset.id),
   mode: el => S.room.send('mode', el.dataset.mode),
   start: () => S.room.send('start'),
-  pick: el => { S.pick = el.dataset.card; S.pickRejected = false; S.room.send('pick', { card: S.pick, train: S.train }); render(); },
-  train: () => { S.train = !S.train; if (S.pick) S.room.send('pick', { card: S.pick, train: S.train }); render(); },
+  // Antippen wählt nur aus (zählt, falls die Zeit abläuft); erst „Bereit“ schließt die Wahl ab
+  pick: el => { S.pick = el.dataset.card; S.picked = false; S.pickRejected = false; S.room.send('pick', { card: S.pick, train: S.train, ready: false }); render(); },
+  train: () => { S.train = !S.train; S.picked = false; if (S.pick) S.room.send('pick', { card: S.pick, train: S.train, ready: false }); render(); },
+  ready: () => { if (!S.pick) return; S.picked = true; S.room.send('pick', { card: S.pick, train: S.train }); render(); },
+  menu: () => { S.menu = !S.menu; render(); },
+  quit: () => { if (confirm('Match verlassen? Ein Bot spielt für dich weiter. Mit deinem Namen und dem Raum-Code kannst du später wieder einsteigen.')) actions.leave(); },
   target: el => setDraft({ target: +el.dataset.v }),
   act: el => setDraft({ act: el.dataset.v }),
   mentor: () => setDraft({ mentor: !S.draft.mentor }),
@@ -148,13 +153,13 @@ const actions = {
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   betray: () => { if (confirm('Bündnis wirklich brechen? Ihr verliert die Hälfte eurer Gunst.')) S.room.send('betray'); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
-  fb: () => { S.fb = !S.fb; S.fbState = ''; render(); },
+  fb: () => { S.fb = !S.fb; S.menu = false; S.fbState = ''; render(); },
   fbSend: () => {
     const text = S.form.fbtext.trim();
     if (!text || !S.room) return;
     S.fbState = 'senden'; S.room.send('feedback', { text }); render();
   },
-  lex: () => { S.lex = !S.lex; render(); },
+  lex: () => { S.lex = !S.lex; S.menu = false; render(); },
   leave: async () => { const r = S.room; reset(); forget(); if (r) await r.leave(); render(); },
 };
 function setDraft(patch) { Object.assign(S.draft, patch); S.sent = false; render(); }
@@ -175,9 +180,10 @@ app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 
 function render() {
   tipShown = false;
   const s = st(), phase = s ? s.phase : 'start';
-  if (S.lex || (S.fb && S.room)) {
+  if (S.lex || (S.fb && S.room) || (S.menu && S.room && s)) {
     if (arena) { arena.stop(); arena = null; }
-    app.dataset.screen = S.lex ? 'lexikon' : 'feedback'; app.innerHTML = S.lex ? lexView() : feedbackView(); return;
+    app.dataset.screen = S.lex ? 'lexikon' : S.fb ? 'feedback' : 'menu';
+    app.innerHTML = S.lex ? lexView() : S.fb ? feedbackView() : menuView(); return;
   }
   if (phase !== 'tag' && arena) { arena.stop(); arena = null; }
   if (S.room && !s) { app.innerHTML = '<main><p>Verbinde …</p></main>'; app.dataset.screen = 'verbinde'; return; }
@@ -190,17 +196,28 @@ function render() {
     arena = makeArena();
     if (S.day) arena.setDay(S.day, p && p.district + p.fig);
     arena.start();
+    tipShown = false; // Seitenleiste wird neu gebaut; ihr Hinweis soll erhalten bleiben
     document.getElementById('side').innerHTML = tagSide();
   }
 }
 function header() {
   const s = st(), p = me();
-  return `<header><span class="code">Raum ${esc(s.code)}</span><span>${esc(PHASE[s.phase] || s.phase)}${s.day ? ' · Tag ' + s.day : ''}</span>
-    <span id="timer"></span>${p && p.district ? chip(p.district) : ''}<button class="small lexbtn" data-a="fb" aria-label="Feedback">💬</button><button class="small lexbtn" data-a="lex" aria-label="Regeln">?</button></header>`;
+  return `<header><button class="small lexbtn" data-a="menu" aria-label="Menü">☰</button>
+    <span class="ph">${esc(PHASE[s.phase] || s.phase)}${s.day ? ' · Tag ' + s.day : ''}</span>
+    <span id="timer">${timerText()}</span>${p && p.district ? chip(p.district) : ''}<button class="small lexbtn" data-a="fb" aria-label="Feedback">💬</button></header>`;
+}
+// Restzeit der Phase als m:ss, gerechnet mit der Server-Uhr
+function timerText() {
+  const s = st();
+  if (!s || !s.deadline) return '';
+  const left = Math.max(0, Math.ceil((s.deadline - (Date.now() + S.clock)) / 1000));
+  return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
 setInterval(() => {
-  const el = document.getElementById('timer'), s = st();
-  if (el) el.textContent = s && s.deadline ? Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000)) + ' s' : '';
+  const el = document.getElementById('timer'); if (!el) return;
+  el.textContent = timerText();
+  const s = st(), left = s && s.deadline ? s.deadline - (Date.now() + S.clock) : Infinity;
+  el.classList.toggle('low', left < 5500);
 }, 250);
 
 function startView() {
@@ -252,7 +269,8 @@ function pickView() {
     ${tip('auswahl', 'Wähle eine Figur für deinen Distrikt. ❤ ist Leben, ⚔ ist Angriff. Nahkampf hält mehr aus, Fernkampf trifft aus der Distanz.')}
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id)).join('')}</div>
     ${can('mentor') ? `<button class="toggle ${S.train ? 'on' : ''}" data-a="train">Training: +${pct(E.CFG.train)} Angriff, dafür ein Mentor-Einsatz weniger</button>` : ''}
-    <p class="hint">${S.pick ? 'Gewählt – du kannst bis zum Ende der Zeit noch wechseln.' : 'Ohne Wahl entscheidet ein Bot.'}</p>
+    <button class="primary" data-a="ready" ${S.pick && !S.picked ? '' : 'disabled'}>${S.picked ? 'Bereit ✓' : 'Bereit'}</button>
+    <p class="hint">${S.picked ? 'Warte auf die anderen. Du kannst bis zum Ende der Zeit noch wechseln.' : S.pick ? 'Tippe auf „Bereit“, wenn du dich entschieden hast.' : 'Tippe eine Karte an. Ohne Wahl entscheidet am Ende der Zeit ein Bot.'}</p>
   </section>`;
 }
 
@@ -353,6 +371,20 @@ function endView() {
     ${p && S.levels && p.level < S.levels.nacht ? '<p class="tip">Gut gemacht! Im nächsten Match triffst du die Nacht-Entscheidungen selbst.</p>' : ''}
     <button class="primary" data-a="leave">Zurück zum Start</button>
     <button data-a="fb">Wie war's? Feedback geben</button></section>`;
+}
+
+// Menü (☰): Raum-Code, Regeln, Feedback, Verlassen
+function menuView() {
+  const s = st(), inMatch = s.phase !== 'lobby' && s.phase !== 'ende';
+  return `<header><span>Menü</span><button class="small" data-a="menu">Schließen</button></header>
+    <main><section class="card menu">
+    <p class="big">Raum-Code <b>${esc(s.code)}</b></p>
+    <button data-a="lex">Regeln</button>
+    <button data-a="fb">Feedback geben</button>
+    <button data-a="menu">Weiterspielen</button>
+    ${inMatch ? '<button class="danger" data-a="quit">Match verlassen</button><p class="hint">Ein Bot spielt für dich weiter. Mit Name und Raum-Code kommst du wieder rein.</p>'
+      : '<button class="danger" data-a="leave">Raum verlassen</button>'}
+    </section></main>`;
 }
 
 // Feedback-Knopf: freier Text an den Server (landet in data/feedback.jsonl)

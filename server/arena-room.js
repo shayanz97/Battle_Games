@@ -13,6 +13,7 @@ const V = require('./views.js');
 const { cleanPick, cleanOrders } = require('./validate.js');
 const stats = require('./stats.js');
 const limits = require('./limits.js');
+const live = require('./live.js');
 
 const MAX_PLAYERS = 8; // 4 Distrikte × 2 Plätze
 const NAME_MAX = 16;
@@ -107,6 +108,7 @@ class ArenaRoom extends Room {
     this.match = null;
     this.pending = {}; // offene automatische Rückkehr je sessionId
     this.phaseLog = ['lobby'];
+    live.add(this);
     this.meta = {}; // je sessionId: Geräte-Kennung, Feedback-Zähler, gemeldete Einstiegs-Schritte (nicht im State)
 
     this.onMessage('mode', (client, mode) => {
@@ -132,7 +134,8 @@ class ArenaRoom extends Room {
       if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
       slots[p.fig] = pick.card;
       this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
-      p.ready = true;
+      // ready: false = nur angetippt (zählt, wenn die Zeit abläuft); sonst ist der Spieler fertig
+      p.ready = !(msg && msg.ready === false);
       this.checkReady();
     });
     // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
@@ -205,6 +208,8 @@ class ArenaRoom extends Room {
   }
 
   onJoin(client, options, auth) {
+    live.touch();
+    client.send('time', Date.now()); // Server-Uhr, damit der Countdown auch bei falsch gehender Handy-Uhr stimmt
     client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
     const fresh = { device: stats.cleanDevice(options && options.device), feedback: 0, tut: new Set() };
     if (auth.rejoin) {
@@ -228,6 +233,7 @@ class ArenaRoom extends Room {
 
   // Verbindung ohne Abmeldung verloren: Bot übernimmt sofort, automatische Rückkehr erlaubt
   onDrop(client) {
+    live.touch();
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
     p.connected = false;
@@ -238,11 +244,13 @@ class ArenaRoom extends Room {
     if (wait && wait.catch) wait.catch(() => {});
   }
   onReconnect(client) {
+    live.touch();
     delete this.pending[client.sessionId];
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
     p.connected = true;
     this.event('player_back', client.sessionId, { how: 'auto' });
+    client.send('time', Date.now());
     client.send('levels', LEVEL);
     this.resync(client);
   }
@@ -264,6 +272,7 @@ class ArenaRoom extends Room {
   }
 
   onLeave(client) {
+    live.touch();
     delete this.pending[client.sessionId];
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
@@ -279,6 +288,7 @@ class ArenaRoom extends Room {
   }
 
   onDispose() {
+    live.remove(this);
     if (this.hostIp) limits.roomClosed(this.hostIp);
     // Match ohne Ende: alle sind gegangen oder der Server wird beendet
     if (this.match && this.state.phase !== 'ende')
@@ -325,6 +335,7 @@ class ArenaRoom extends Room {
     this.state.phase = phase;
     this.phaseLog.push(phase);
     this.state.deadline = ms ? Date.now() + ms : 0;
+    live.write();
     for (const p of this.state.players.values()) p.ready = false;
     if (ms) this.timer = this.clock.setTimeout(() => this.endPhase(phase), ms);
   }

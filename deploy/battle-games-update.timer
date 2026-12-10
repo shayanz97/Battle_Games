@@ -1,0 +1,10 @@
+# Alle 2 Minuten nach einem neuen Stand auf main schauen. Ablage: /etc/systemd/system/
+[Unit]
+Description=Battle Games: alle 2 Minuten nach Updates schauen
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target
