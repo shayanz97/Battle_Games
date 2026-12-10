@@ -24,11 +24,25 @@ description: Auslieferung von Server und Client von Battle Games auf Jasons Debi
 - Raum-Limit pro IP liest `BG_IP_HEADER=x-real-ip` (im Dienst gesetzt).
 - Code kommt per `git pull` (Lese-Schlüssel des VPS als Deploy Key im GitHub-Repo).
 
-## Ablauf Update
-1. Lokal: Tests grün, `balancing-sim` unverändert oder bewusst geändert.
-2. Auf dem VPS (als `battlegames` in `/opt/battle-games/app`): `git pull`, `npm ci`, `npm run build`, dann `sudo systemctl restart battle-games`.
-3. Prüfen: Seite lädt, ein Test-Match mit 2 Browsern läuft.
-4. Laufende Matches gehen beim Neustart verloren → Updates nicht zur Hauptspielzeit.
+## Ablauf Update (automatisch, Weg A – Jasons Wahl 10.12.)
+- PR auf GitHub: Workflow `.github/workflows/test.yml` lässt `npm test` + Build laufen (kein Zugang zum Server).
+- Nach dem Merge in `main` holt sich der VPS den Stand selbst: Timer `battle-games-update.timer` startet alle 2 Minuten `deploy/update.sh` als `battlegames` (ohne Admin-Rechte):
+  neuer Stand → Klon in `/opt/battle-games/next` → `npm ci`, `npm test`, `npm run build` → warten, bis `data/live.json` kein laufendes Match zeigt → `app`→`prev`, `next`→`app` → Neustart anfordern → prüfen, ob ein neuer Prozess antwortet, sonst zurück auf `prev`.
+- Neustart: `update.sh` schreibt `/opt/battle-games/restart.request`; `battle-games-restart.path` (root) führt dann nur `systemctl restart battle-games` aus. Nichts aus dem Repo läuft als root.
+- Durchgefallener Stand steht in `/opt/battle-games/update.failed` und wird nicht erneut versucht; der nächste Commit auf `main` wird wieder probiert.
+- Log: `journalctl -u battle-games-update -n 50` (Zeilen `[update] …`), Timer: `systemctl list-timers | grep battle`.
+- Lokal geprüft (10.12., nachgebautes Repo + Neustart-Beobachter): normales Update, Warten während eines Matches, kaputter Test wird nicht eingespielt, Server startet nicht → automatisch zurück.
+- **Nicht automatisch:** Änderungen an `deploy/*.service|*.timer|*.path` und an der nginx-Seite müssen von Hand nach `/etc/systemd/system/` bzw. `/etc/nginx/` kopiert werden (mit Jasons Okay).
+- Von Hand (Notfall): `runuser -u battlegames -- /opt/battle-games/app/deploy/update.sh`. Zurück auf die Vorversion: `mv app next && mv prev app && date +%s > restart.request` (in `/opt/battle-games`, als battlegames).
+
+### Einmalige Einrichtung (als root auf dem VPS)
+```bash
+cd /opt/battle-games/app && runuser -u battlegames -- git pull && runuser -u battlegames -- npm ci && runuser -u battlegames -- npm run build
+systemctl restart battle-games
+runuser -u battlegames -- touch /opt/battle-games/restart.request
+cp deploy/battle-games-update.service deploy/battle-games-update.timer deploy/battle-games-restart.path deploy/battle-games-restart.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now battle-games-restart.path battle-games-update.timer
+```
 
 ## Fehlersuche
 - Logs: `journalctl -u battle-games -n 200` (Statistik-Zeilen beginnen mit `[stats]`, Feedback mit `[feedback]`)

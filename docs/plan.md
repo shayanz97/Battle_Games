@@ -43,6 +43,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 | 3.3 | ✅ Pflicht-Tests: ganzes Match mit 1, 4 und 8 Clients (8 in beiden Modi), Abbruch, Determinismus | 08.12. | Alle grün (64 Tests) |
 | 3.2a | ✅ Server-Schutz: höchstens 3 offene und 10 neue Räume pro IP in 10 Minuten; Dienst- und nginx-Dateien in `deploy/` | 09.12. | Test grün (68 Tests) |
 | 3.2 | ✅ Deploy auf VPS: xray aus, Node 22, systemd-Dienst, nginx-Seite, certbot (HTTPS), Datenordner. Online unter https://battlegames.tennis-shop24.com | 10.12. | Seite über Beta-Domain erreichbar; **jeder Schritt an Systemdiensten nach Jasons Okay** |
+| 3.2b | ✅ Automatisches Update (Weg A): VPS holt neuen Stand von `main` alle 2 Min., testet, baut, wartet auf Matchende, schaltet um, bei Fehler zurück; Tests auf GitHub bei jedem PR | 10.12. | lokal geprüft (4 Fälle), 70 Tests |
 | 3.1 | Handy-Test der 3D-Ansicht auf echtem Mittelklasse-Handy (Jason), dann nachbessern | Fr 11.–Sa 12.12. | Läuft flüssig; sonst Auflösung/Details senken oder 2D als Standard |
 | 3.4 | Testrunde 1 mit 2–3 Freunden | Sa 12.–So 13.12. | Link funktioniert, Feedback gesammelt (`npm run stats`) |
 

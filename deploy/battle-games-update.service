@@ -1,0 +1,21 @@
+# Automatisches Update (Weg A), gestartet vom Timer. Ablage: /etc/systemd/system/
+# Läuft als battlegames (ohne Admin-Rechte); den Neustart übernimmt battle-games-restart.path.
+[Unit]
+Description=Battle Games: neuen Stand von main testen, bauen und einspielen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=battlegames
+Group=battlegames
+Environment=HOME=/opt/battle-games
+Environment=NODE_ENV=development
+ExecStart=/opt/battle-games/app/deploy/update.sh
+TimeoutStartSec=20min
+Nice=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/battle-games

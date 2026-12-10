@@ -1,0 +1,11 @@
+# Wenn update.sh /opt/battle-games/restart.request ändert, startet root den Spiel-Server neu.
+# root führt dabei nur den festen Befehl aus battle-games-restart.service aus, nichts aus dem Repo.
+# Ablage: /etc/systemd/system/
+[Unit]
+Description=Battle Games: Neustart-Anforderung beobachten
+
+[Path]
+PathChanged=/opt/battle-games/restart.request
+
+[Install]
+WantedBy=multi-user.target
