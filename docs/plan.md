@@ -1,13 +1,12 @@
-# Plan Web-Beta (Stand 2026-12-08)
+# Plan Web-Beta (Stand 2026-12-10)
 
 Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online im Browser (Variante B „Arena“).
 
 ## Stand
-- **12 von 16 Schritten fertig, einer gebaut** (3.1, Handy-Test fehlt). Geplant war der Stand von 2.6 erst für den 19.12.: **rund 11 Tage Vorsprung**.
-- Was schon geht: Mehrspieler mit Raum-Code und Partnerwahl, Bots auf freien Plätzen, Wiedereinstieg, Einstieg für neue Spieler, Feedback und Statistik, Kampf in Low-Poly-3D (2D als Ersatz).
-- Tests: `npm test` 62 grün, `npm run e2e` (2 Browser, 2 Matches) grün, `npm audit` 0 Warnungen. Balancing unverändert seit dem Ist-Stand.
-- Super Gun ist im Spiel aus (der Server startet Matches ohne `fuellhorn`), wie in `CLAUDE.md` verlangt.
-- **Engpass ab jetzt:** nicht mehr die Programmierung, sondern Dinge, die nur Jason erledigen kann: Domain, VPS-Prüfung und -Zugang, Test auf echten Handys, Freunde einladen.
+- **Online seit 10.12.** unter https://battlegames.tennis-shop24.com, mit automatischem Update nach jedem Merge in `main` (3.2b).
+- Erster Test von Jason (10.12.) brachte drei Fixes: Bereit-Knopf bei der Figurenwahl, Menü mit Verlassen, Countdown-Anzeige. Eingespielt mit PR #2.
+- Tests: `npm test` 70 grün, `npm run e2e` grün; GitHub prüft jeden PR.
+- Offen bis zur ersten Testrunde: Handy-Test (3.1) und Freunde einladen (3.4). **Vorsprung auf den alten Plan: rund 10 Tage.**
 
 ## 0. Blocker (Jason)
 - [x] `engine/arena-engine.js` liegt im Repo (2026-12-06)
@@ -15,7 +14,7 @@ Ziel aus `CLAUDE.md`: Freunde spielen bis **24.12.2026** über einen Link online
 - [x] Beta-Adresse `battlegames.tennis-shop24.com`, A-Record bei Cloudflare gesetzt (09.12.)
 - [x] VPS geprüft (09.12.): Debian 13, 1,1 GB RAM und 14 GB frei; Port 443 = nginx, Port 80 = xray. Entscheidung: vorhandener VPS hinter vorhandenem nginx, xray wird abgeschaltet
 - [x] nginx-Einstellungen angesehen (09.12.): Port 443 ist eine Weiche (stream/ssl_preread) zu ocserv (zweites VPN, bleibt) und nginx 9443; Spiel hängt sich an 9443 an, Weiche bleibt unverändert. DNS liegt bei Cloudflare. nginx-Seite angepasst und lokal hinter nachgebauter Weiche getestet
-- [ ] Arbeitsweise für den VPS: Befehle per Chat oder Rechner per Remote Control verbinden — **bis Do 10.12.**
+- [x] Arbeitsweise für den VPS: Jason führt Befehle aus dem Chat aus (als root, ohne sudo) (10.12.)
 
 ## 1. Grundlage ✅ (fertig 06.12., geplant 07.–13.12.)
 | # | Schritt | Fertig, wenn … |
@@ -60,7 +59,7 @@ Der Vorsprung geht in Qualität, nicht in neue Systeme (Liste „Nicht drin“ i
 **Do 24.12.: Link an Freunde.**
 
 ## Prognose
-- **Technisch fertig für die Beta: ca. 11.12.**, wenn die drei Blocker bis 10.12. erledigt sind. Die Programmierarbeit für 3.2/3.3 ist klein (Stunden, nicht Tage); 1.1–3.1 wurden in einer Sitzung gebaut.
+- **Technisch fertig seit 10.12.** (online, automatische Updates). Ab jetzt zählt echtes Feedback.
 - **24.12. ist sehr wahrscheinlich zu halten**, mit etwa 10 Tagen Puffer für zwei Testrunden.
 - Jeder Tag, den ein Blocker länger offen ist, schiebt 3.2–3.4 um einen Tag. Spätester Start für 3.2, damit noch eine Testrunde und Korrekturen passen: **17.12.** (das war der alte Plan ohne Puffer).
 
