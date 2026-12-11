@@ -33,7 +33,7 @@ button.toggle { width: 100%; text-align: left; margin-top: 8px; }
 .players { list-style: none; padding: 0; margin: 12px 0; }
 .players li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--c) 30%, transparent); border: 1px solid var(--c); font-size: 14px; white-space: nowrap; }
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.cards { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 10px 0; }
 .pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; border-left: 5px solid var(--c); font-size: 14px; }
 .pick b { font-size: 16px; }
 .pick.on { outline: 3px solid var(--acc); background: #353b48; color: var(--text); }
@@ -52,7 +52,7 @@ button.toggle { width: 100%; text-align: left; margin-top: 8px; }
 .gong { font-weight: 600; }
 .log { margin: 0 12px 12px; background: var(--card); border-radius: 10px; padding: 8px 12px; font-size: 13px; color: var(--mute); }
 .log ul { padding-left: 18px; max-height: 200px; overflow: auto; }
-@media (min-width: 640px) { .cards { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 640px) { .cards { grid-template-columns: 1fr 1fr; } }
 
 /* Einstieg: Hinweise beim ersten Vorkommen und Regel-Lexikon */
 .tip { background: #2f3a52; border-left: 4px solid #f0b92e; border-radius: 10px; padding: 10px 12px; margin: 10px 0; color: #eef; }
@@ -98,3 +98,20 @@ header .chip { flex: none; }
 .dist.mine .dtag { color: #fff; font-weight: 700; }
 .top { position: sticky; top: 0; z-index: 3; }
 .top header { position: static; }
+
+/* Kartenauswahl wie im Prototyp */
+.pick { gap: 6px; padding: 10px 12px; width: 100%; }
+.pick.neutral { --c: #8a8f99; }
+.phead { display: flex; align-items: center; gap: 10px; width: 100%; }
+.ini { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: color-mix(in srgb, var(--c) 35%, #1b1f27); border: 2px solid var(--c); }
+.pname { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.pname small { color: var(--mute); font-size: 12px; }
+.stars { flex: none; font-size: 14px; letter-spacing: 1px; } .stars.stG { color: #e6b93b; } .stars.stS { color: #c3cad6; } .stars.stB { color: #c48852; }
+.pstats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 13px; color: var(--acc); }
+.pab { margin: 0; font-size: 13px; line-height: 1.35; color: #d5d9e2; }
+.pab b { color: var(--text); }
+.block { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #1a1d25; }
+.block h3 { margin: 0 0 4px; color: var(--text); }
+.readybar { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--card) 18%); padding-top: 14px; margin: 0 -16px -16px; padding: 14px 16px 10px; border-radius: 0 0 14px 14px; }
+.readybar .primary { margin-top: 0; }
+.readybar .hint { margin: 6px 0 0; text-align: center; }

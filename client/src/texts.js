@@ -22,3 +22,35 @@ export const PHASE = {
 };
 export const MODE = { quick: 'Schnell', classic: 'Klassisch' };
 export const GIFT = { heal: 'Heil-Geschenk', weapon: 'Wurfmesser', food: 'Essen' };
+
+// ---------- Kartenbeschreibungen (wie im Prototyp) ----------
+// Alle Zahlen kommen aus der Engine (CFG wird übergeben); hier stehen nur die Sätze.
+export const STARS = { G: '★★★', S: '★★', B: '★' };
+const p100 = v => Math.round(v * 100) + ' %';
+export const num = v => String(Math.round(v * 10) / 10).replace('.', ','); // 17.4 → „17,4“
+// Kampf-Fähigkeit: [Name, Wirkung]
+export function abilityText(ab, C) {
+  const a = C.ab;
+  switch (ab) {
+    case 'shield': return [ABILITY.shield, `${p100(a.shield)} der Leben als Schild zu Beginn jedes Tages`];
+    case 'cleave': return [ABILITY.cleave, `Gegner direkt neben dem Ziel bekommen ${p100(a.cleave.share)} des Schadens`];
+    case 'slow': return [ABILITY.slow, `das Ziel läuft und schlägt ${num(a.slow.sec)} s lang ${p100(1 - a.slow.factor)} langsamer`];
+    case 'poison': return [ABILITY.poison, `${num(a.poison.dps)} Schaden pro Sekunde für ${num(a.poison.sec)} s, bis ${a.poison.max}-fach`];
+    case 'stun': return [ABILITY.stun, `alle ${num(a.stun.every)} s ist das Ziel ${num(a.stun.sec)} s lang betäubt`];
+    case 'trap': return [ABILITY.trap, `betäubt zu Kampfbeginn den nächsten Gegner ${num(a.trap.sec)} s lang`];
+    case 'execute': return [ABILITY.execute, 'greift in Reichweite immer den Gegner mit dem wenigsten Leben an'];
+    default: return [null, 'keine Fähigkeit'];
+  }
+}
+// Nacht-Fähigkeit: [Name, Wirkung]
+export function nightText(n, C) {
+  const P = C.prep;
+  switch (n) {
+    case 'heal20': case 'heal12': return [NIGHT[n], `heilt ${p100(C.night[n])}; solange die Figur lebt, steigt die Heilgrenze eures Distrikts um ${p100(C.healerBonus[n])}`];
+    case 'repair': return [NIGHT.repair, `heilt ${p100(C.night.repair)} und gibt ${p100(P.repairShield)} Schild am nächsten Tag`];
+    case 'forge': return [NIGHT.forge, `die Figur hat am nächsten Tag ${p100(P.forge - 1)} mehr Angriff`];
+    case 'trap': return [NIGHT.trap, `betäubt am nächsten Tag zu Kampfbeginn den nächsten Gegner ${num(P.trapSec)} s lang`];
+    case 'camo': return [NIGHT.camo, `die Figur ist am nächsten Tag die ersten ${num(P.camoSec)} s für Gegner unsichtbar`];
+    default: return [NIGHT[n] || n, ''];
+  }
+}

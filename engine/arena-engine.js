@@ -27,7 +27,7 @@ const CFG = {
   healCap: 0.15, exhausted: 0.10, rest: 0.04, partner: 0.04,
   night: { heal20: 0.20, heal12: 0.12, repair: 0.06 },
   healerBonus: { heal20: 0.05, heal12: 0.03 }, // Heilkarten heben die Heilgrenze ihres Distrikts an (Frage 24, entschieden)
-  mentorHeal: 0.15, train: 0.10,
+  mentorHeal: 0.15, train: 0.10, mentors: 2, // Mentor-Einsätze je Distrikt und Match (Training kostet einen)
   gift: { food: 4, weapon: 6, heal: 8 },
   quickFinaleDay: 4,
   edgeDps: 10, // Schaden pro Sekunde außerhalb des (schrumpfenden) Arena-Rands; Figuren laufen von selbst nach innen
@@ -138,7 +138,7 @@ function makeFigs(d, picks, train, hpMul) {
 function setPicks(m, d, picks, train) {
   const x = m.districts.find(y => y.d === d);
   x.figs = makeFigs(d, picks, train, m.mode === 'quick' ? CFG.quickHp : 1);
-  x.mentor = 2 - train.length;
+  x.mentor = CFG.mentors - train.length;
   return x;
 }
 // Werte einer Karte für die Anzeige
@@ -156,7 +156,7 @@ function newMatch(opt = {}) {
     const roll = rng();
     const train = roll < 0.15 ? [0, 1] : roll < 0.55 ? [CARD[picks[0]].tier <= CARD[picks[1]].tier ? 0 : 1] : [];
     const figs = makeFigs(d, picks, train, hpMul);
-    return { d, k, figs, points: 0, gunst: 0, mentor: 2 - train.length, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
+    return { d, k, figs, points: 0, gunst: 0, mentor: CFG.mentors - train.length, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
   });
   // Mehrspieler: opt.humans = Liste der Distrikte mit menschlichen Spielern (z. B. ['erz', 'sal'])
   (opt.humans || []).forEach(d => { const x = districts.find(y => y.d === d); if (x) x.isHuman = true; });
