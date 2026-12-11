@@ -25,6 +25,7 @@ function listen(r) {
   r.onMessage('result', o => { r.log.result = o; });
   r.onMessage('rejected', () => {});
   r.onMessage('partnerOrders', () => {});
+  r.onMessage('partnerPick', o => { r.log.partnerPick = o; });
   r.onMessage('allyOffer', () => {});
   return r;
 }
@@ -193,4 +194,24 @@ test('Kartenwahl: Antippen (ready: false) beendet die Auswahl nicht, erst „Ber
   await until(() => room.state.phase === 'tag', 'Tag nach „Bereit“', 2000);
   assert.ok(times.length >= 1 && Math.abs(times[0] - Date.now()) < 5000, 'Server-Uhrzeit beim Beitritt');
   await solo.leave();
+});
+
+test('Kartenwahl im Team: der Partner sieht die angetippte Karte und ob man bereit ist', async () => {
+  const [a, b] = await roomWith(2);
+  a.send('partner', b.sessionId); b.send('partner', a.sessionId);
+  await wait();
+  a.send('start');
+  await until(() => a.state.phase === 'auswahl', 'Auswahl');
+  await wait(50);
+  const room = serverRoom(a), pa = a.state.players.get(a.sessionId), pb = a.state.players.get(b.sessionId);
+  assert.strictEqual(pa.district, pb.district, 'gegenseitige Wahl: gleicher Distrikt');
+  const card = room.match.offers[pa.district][pa.fig];
+  a.send('pick', { card, ready: false });
+  await until(() => b.log.partnerPick && b.log.partnerPick.card === card, 'Partner sieht die Karte', 2000);
+  assert.strictEqual(b.log.partnerPick.name, 'S1');
+  assert.strictEqual(b.state.players.get(a.sessionId).ready, false, 'nur angetippt: nicht bereit');
+  a.send('pick', { card });
+  await until(() => b.state.players.get(a.sessionId).ready === true, 'Partner sieht „bereit“', 2000);
+  assert.strictEqual(a.log.partnerPick, undefined, 'ohne eigene Wahl des Partners keine Meldung');
+  await leaveAll([a, b]);
 });
