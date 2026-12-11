@@ -81,3 +81,20 @@ header .chip { flex: none; }
 
 /* Menü */
 .menu button { width: 100%; margin-top: 10px; }
+
+/* Distrikt-Leiste: 4 Distrikte mit Punkten und Lebensbalken, unter der Kopfzeile */
+.dbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px 12px 8px; background: var(--card); border-bottom: 1px solid var(--line); }
+.dist { border-top: 3px solid var(--c); border-radius: 8px; background: #181b22; padding: 4px 6px 5px; min-width: 0; }
+.dist.mine { outline: 2px solid #fff; outline-offset: -1px; }
+.dist.out { opacity: .4; }
+.dtop { display: flex; justify-content: space-between; gap: 4px; font-size: 12px; }
+.dname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dpts { font-weight: 800; color: var(--acc); font-variant-numeric: tabular-nums; }
+.hp { height: 5px; border-radius: 3px; background: #2c313c; margin-top: 3px; overflow: hidden; }
+.hp i { display: block; height: 100%; background: var(--ok); transition: width .25s linear; }
+.hp.kritisch { background: #5a2026; }
+.hp.gefallen { background: #3a2226; }
+.dtag { font-size: 10px; color: var(--mute); height: 13px; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dist.mine .dtag { color: #fff; font-weight: 700; }
+.top { position: sticky; top: 0; z-index: 3; }
+.top header { position: static; }

@@ -5,7 +5,7 @@ import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
 import { S, esc, st, me, view, reset } from './state.js';
-import { tut, resetTips, logView, header, timerText } from './ui.js';
+import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
 import { pickView } from './screens/pick.js';
@@ -57,7 +57,7 @@ function attach(room) {
     const p = me(); if (view.arena) view.arena.setDay(d, p && p.district + p.fig);
     render();
   });
-  room.onMessage('snap', s => { if (view.arena) view.arena.push(s); });
+  room.onMessage('snap', s => { if (view.arena) view.arena.push(s); liveHp(s); });
   room.onMessage('partnerOrders', o => { S.partner = o; render(); });
   room.onMessage('allyOffer', o => { if (!S.allyOffers.some(a => a.from === o.from)) S.allyOffers.push(o); render(); });
   room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
@@ -151,7 +151,7 @@ function render() {
   if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
   app.dataset.screen = phase;
   const screen = SCREENS[phase] || startView;
-  app.innerHTML = (s ? header() : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${screen()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
+  app.innerHTML = (s ? `<div class="top">${header()}${districtBar()}</div>` : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${screen()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
   if (phase === 'tag') {
     const p = me();
     view.arena = makeArena();
