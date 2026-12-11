@@ -69,6 +69,10 @@ async function waitHttp(url, ms = 20000) {
       // Antippen allein startet nichts: erst „Bereit“ schließt die Wahl ab
       await sleep(400);
       if (await a.evaluate(() => document.getElementById('app').dataset.screen) !== 'auswahl') throw new Error('Auswahl endet schon beim Antippen');
+      // Partner sichtbar: A sieht die von B angetippte Karte mit Namens-Marke
+      await a.waitForSelector('.pick:nth-child(2) .pbadge', { timeout: 3000 });
+      if (!(await a.textContent('.partnerline')).includes('schaut sich')) throw new Error('Partner-Zeile fehlt');
+      await shot(a, tag('auswahl-partner'));
       if (nr === 1) {
         // Menü: Raum-Code sichtbar, Weiterspielen führt zurück
         await a.click('[data-a=menu]'); await a.waitForSelector('.menu .big b');

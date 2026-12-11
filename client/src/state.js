@@ -14,7 +14,7 @@ export const S = {
   form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '', fbtext: '' }, // Eingaben überleben Neuzeichnen
   offers: null, pick: null, train: false, pickRejected: false, picked: false, menu: false, clock: 0,
   board: null, log: [], day: null, dayResult: null, morning: null, result: null,
-  partner: null, allyOffers: [], draft: null, sent: false,
+  partner: null, partnerPick: null, allyOffers: [], draft: null, sent: false,
   levels: null, lex: false, // Freischalt-Stufen vom Server · Regel-Lexikon offen
   fb: false, fbState: '', // Feedback-Fenster offen · '' | 'senden' | 'danke' | 'fehler'
 };
@@ -22,7 +22,7 @@ export const S = {
 export const view = { arena: null };
 
 export function reset() {
-  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
+  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, partnerPick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
 }
 
 // Zustand erst verwenden, wenn der Server ihn geschickt hat (direkt nach dem Beitritt ist er noch leer)

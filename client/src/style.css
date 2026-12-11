@@ -115,3 +115,7 @@ header .chip { flex: none; }
 .readybar { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--card) 18%); padding-top: 14px; margin: 0 -16px -16px; padding: 14px 16px 10px; border-radius: 0 0 14px 14px; }
 .readybar .primary { margin-top: 0; }
 .readybar .hint { margin: 6px 0 0; text-align: center; }
+.pick.taken { opacity: .75; }
+.pbadge { align-self: flex-start; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #2b3346; color: var(--text); }
+.partnerline { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #1a1d25; border: 1px solid var(--line); font-size: 14px; }
+.partnerline .ok { color: #6fd48a; }

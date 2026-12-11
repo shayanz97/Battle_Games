@@ -6,12 +6,13 @@ import { COLORS, ROLE, TIER, STARS, num, abilityText, nightText } from '../texts
 
 const pct = v => Math.round(v * 100) + ' %';
 
-function cardHtml(c, chosen) {
+function cardHtml(c, chosen, partner) {
   const [abName, abText] = abilityText(c.ab, E.CFG), [nName, nText] = nightText(c.night, E.CFG), st = c.stats;
-  return `<button class="pick ${chosen ? 'on' : ''} ${c.d === 'neu' ? 'neutral' : ''}" data-a="pick" data-card="${c.id}" style="--c:${COLORS[c.d] || '#8a8f99'}">
+  return `<button class="pick ${chosen ? 'on' : ''} ${partner ? 'taken' : ''} ${c.d === 'neu' ? 'neutral' : ''}" data-a="pick" data-card="${c.id}" style="--c:${COLORS[c.d] || '#8a8f99'}">
     <div class="phead"><span class="ini">${esc(c.name.slice(0, 2))}</span>
       <span class="pname"><b>${esc(c.name)}</b><small>${TIER[c.tier]} · ${ROLE[c.role]} · ${esc(E.DNAME[c.d])}</small></span>
       <span class="stars st${c.tier}" aria-label="${TIER[c.tier]}">${STARS[c.tier]}</span></div>
+    ${partner ? `<span class="pbadge">👥 ${esc(partner)}</span>` : ''}
     <div class="pstats"><span>❤ ${st.hp} Leben</span><span>⚔ ${num(st.atk)} Angriff</span><span>${num(st.as)} Angriffe/s</span>${st.arm ? `<span>${pct(st.arm)} Rüstung</span>` : ''}</div>
     <p class="pab"><b>Kampf:</b> ${abName ? `${esc(abName)}: ` : ''}${esc(abText)}</p>
     <p class="pab"><b>Nacht:</b> ${esc(nName)}${nText ? `: ${esc(nText)}` : ''}</p>
@@ -20,14 +21,16 @@ function cardHtml(c, chosen) {
 
 export function pickView() {
   if (!S.offers) return '<p>Warte auf das Angebot …</p>';
-  const p = me(), part = partnerOf(p), C = E.CFG;
+  const p = me(), part = partnerOf(p), C = E.CFG, pp = part && S.partnerPick;
+  const ppCard = pp && pp.card && S.offers.cards.find(c => c.id === pp.card);
   return `<section class="card pickscreen">
     <h2>Wähle deine Figur</h2>
     <p class="hint">Dein Distrikt: ${chip(p.district)} · ${part ? `Du spielst mit <b>${esc(part.name)}</b>, jeder wählt eine Figur. Ihr dürft nicht dieselbe Karte nehmen.` : 'Die zweite Figur deines Distrikts wählt ein Bot.'}</p>
+    ${part ? `<p class="partnerline">👥 <b>${esc(part.name)}</b>: ${ppCard ? `${part.ready ? 'hat' : 'schaut sich'} <b>${esc(ppCard.name)}</b> ${part.ready ? 'gewählt' : 'an'}${pp.train ? ' (mit Training)' : ''}` : 'hat noch keine Karte angetippt'} · ${part.ready ? '<span class="ok">bereit ✓</span>' : 'noch nicht bereit'}</p>` : ''}
     ${S.pickRejected ? '<p class="error">Diese Karte hat dein Partner schon gewählt.</p>' : ''}
     ${tip('auswahl', 'Tippe eine Karte an, um sie dir anzusehen und zu wählen. ❤ ist Leben, ⚔ ist Angriff. Nahkampf hält mehr aus, Fernkampf trifft aus der Distanz. Jede Figur hat eine Fähigkeit im Kampf und eine für die Nacht.')}
     <p class="hint">Die neutrale Karte (graue Leiste) bekommen alle Distrikte gleich angeboten. Die anderen 3 folgen für alle Distrikte derselben Stärke-Vorlage. Deine Figur kämpft das ganze Match.</p>
-    <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id)).join('')}</div>
+    <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id, ppCard && ppCard.id === c.id ? part.name : null)).join('')}</div>
     ${can('mentor') ? `<div class="block">
       <h3>Mentor-Training</h3>
       <p class="hint">Training gibt deiner Figur dauerhaft +${pct(C.train)} Angriff. Es geht nur jetzt und kostet einen der ${C.mentors} Mentor-Einsätze eures Distrikts. Nicht genutzte Einsätze kannst du nachts für Versorgung nutzen: die geheilte Figur bekommt zusätzlich ${pct(C.mentorHeal)} ihrer Leben.</p>

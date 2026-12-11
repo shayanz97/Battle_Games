@@ -136,6 +136,7 @@ class ArenaRoom extends Room {
       this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
       // ready: false = nur angetippt (zählt, wenn die Zeit abläuft); sonst ist der Spieler fertig
       p.ready = !(msg && msg.ready === false);
+      this.sendPartnerPick(p);
       this.checkReady();
     });
     // Nacht: Befehle eines Spielers (Format wie botOrders); zusammengeführt wird am Ende der Nacht
@@ -364,6 +365,15 @@ class ArenaRoom extends Room {
   sendOffers(c) {
     const m = this.match, p = this.state.players.get(c.sessionId); if (!p) return;
     c.send('offers', { district: p.district, fig: p.fig, cards: m.offers[p.district].map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
+    // Wiedereinstieg: die schon angetippte Karte des Partners gleich mitschicken
+    const seat = this.seatOf[p.district], other = seat && seat[1 - p.fig], q = other && this.state.players.get(other);
+    if (q && this.picks[p.district][q.fig]) c.send('partnerPick', { name: q.name, card: this.picks[p.district][q.fig], train: this.train[p.district][q.fig] });
+  }
+  // Auswahl live: der Partner sieht, welche Karte angetippt ist (ob er fertig ist, steht im State: ready)
+  sendPartnerPick(p) {
+    const seat = this.seatOf[p.district], partner = seat && seat[1 - p.fig];
+    const c = partner && this.clients.getById(partner);
+    if (c) c.send('partnerPick', { name: p.name, card: this.picks[p.district][p.fig], train: this.train[p.district][p.fig] });
   }
   endAuswahl() {
     const m = this.match;

@@ -41,7 +41,8 @@ function attach(room) {
   room.onMessage('levels', l => { S.levels = l; render(); });
   room.onMessage('time', t => { S.clock = t - Date.now(); }); // Abstand Server-Uhr zu Handy-Uhr
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
-  room.onMessage('offers', o => { S.offers = o; S.pick = null; S.train = false; S.pickRejected = false; S.picked = false; render(); });
+  room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.pickRejected = false; S.picked = false; render(); });
+  room.onMessage('partnerPick', o => { S.partnerPick = o; render(); });
   room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picked = false; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
   room.onMessage('board', b => {
     S.board = b;
