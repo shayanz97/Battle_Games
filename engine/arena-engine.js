@@ -35,6 +35,17 @@ const CFG = {
   endgameRamp: 0, // nicht genutzt (Lösung A aus dem Vergleich)
   noHealAt2: false, // Variante: ab 2 Distrikten keine Heilung mehr
   healDecay: 0.05, // Lösung C: Heilgrenze sinkt ab der Nacht nach Tag 3 um 5 % pro Tag (15, 15, 10, 5, dann 0 %)
+  // Kampf-Fähigkeiten der Karten. Nur hier ändern: Kartentexte im Client lesen diese Werte.
+  ab: {
+    shield: 0.06,                                // Schild zu Beginn jedes Tages, Anteil der max. Leben
+    cleave: { radius: 1.2, share: 0.5 },         // Flächenschlag: Gegner nahe am Ziel bekommen diesen Anteil des Schadens
+    slow: { sec: 2, factor: 0.7 },               // Verlangsamt: Tempo und Angriffe des Ziels × factor
+    poison: { dps: 5, sec: 4, max: 3 },          // Gift: Schaden pro Sekunde, Dauer, höchstens so oft gleichzeitig
+    stun: { first: 6, every: 8, sec: 1, reach: 1 }, // Betäubt: erstmals nach first s, dann alle every s, für sec s
+    trap: { sec: 2.5 },                          // Falle: betäubt zu Kampfbeginn den nächsten Gegner
+  },
+  // Wirkung von Nachtfähigkeiten und Geschenken am nächsten Tag
+  prep: { forge: 1.08, weapon: 1.2, food: 1.1, trapSec: 2, camoSec: 2, repairShield: 0.05 },
 };
 const D = ['erz', 'gru', 'sal', 'fun'];
 const DNAME = { erz: 'Erzhafen', gru: 'Grünwald', sal: 'Salzküste', fun: 'Funkenwerk', neu: 'Neutral' };
@@ -186,11 +197,11 @@ function setupDay(m) {
     x.figs.filter(f => f.state !== 'gefallen').forEach((f, i) => {
       const r = f.c.role === 'N' ? 3 : 4, off = (i ? 0.35 : -0.35);
       Object.assign(f, { x: Math.cos(ang + off) * r, y: Math.sin(ang + off) * r, cd: 1 / f.as, stun: 0, slow: 0, poison: [], shield: 0, camo: 0,
-        atkDay: f.atk * f.perm * (f.prep.forge ? 1.08 : 1) * (f.prep.weapon ? 1.2 : 1), asDay: f.as * (f.prep.food ? 1.1 : 1), abT: 6, dmgDay: 0 });
+        atkDay: f.atk * f.perm * (f.prep.forge ? CFG.prep.forge : 1) * (f.prep.weapon ? CFG.prep.weapon : 1), asDay: f.as * (f.prep.food ? CFG.prep.food : 1), abT: CFG.ab.stun.first, dmgDay: 0 });
       if (f.state === 'kritisch') return; // kritische Figuren kämpfen nicht
-      if (f.c.ab === 'shield') f.shield += 0.06 * f.maxHp;
-      if (f.prep.repairShield) f.shield += 0.05 * f.maxHp;
-      if (f.prep.camo) f.camo = 2;
+      if (f.c.ab === 'shield') f.shield += CFG.ab.shield * f.maxHp;
+      if (f.prep.repairShield) f.shield += CFG.prep.repairShield * f.maxHp;
+      if (f.prep.camo) f.camo = CFG.prep.camoSec;
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
       fs.push(f);
@@ -215,7 +226,7 @@ function setupDay(m) {
   fs.forEach(f => {
     if (f.c.ab === 'trap' || f.prep.trap) {
       const en = fs.filter(g => g.d !== f.d && g.d !== allyOf(m, f.d));
-      if (en.length) { const t = nearest(f, en); t.stun = Math.max(t.stun, f.prep.trap ? 2 : 2.5); }
+      if (en.length) { const t = nearest(f, en); t.stun = Math.max(t.stun, f.prep.trap ? CFG.prep.trapSec : CFG.ab.trap.sec); }
     }
   });
   if (ev === 'mutation') { const w = fs.slice().sort((a, c) => pct(a) - pct(c))[0]; if (w) hit(m, b, w, 120, null); }
@@ -249,7 +260,7 @@ function stepDay(m, b) {
     if (f.camo > 0) f.camo -= dt;
     if (f.stun > 0) { f.stun -= dt; continue; }
     if (f.slow > 0) f.slow -= dt;
-    const sp0 = CFG.speed * (f.slow > 0 ? 0.7 : 1);
+    const sp0 = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Zur Waffe laufen (Befehl aus der Nacht): Gegner werden ignoriert, bis die Waffe geholt ist
     if (f.rush && m.weapon && !m.weapon.holder) {
       const w = m.weapon, dw = Math.hypot(w.x - f.x, w.y - f.y);
@@ -277,12 +288,12 @@ function stepDay(m, b) {
       const h = m.weapon && m.weapon.holder;
       if (!x.isHuman && h && en.includes(h) && dist(f, h) <= dist(f, n) * 1.5) t = h;
     }
-    const d = dist(f, t), sp = CFG.speed * (f.slow > 0 ? 0.7 : 1);
+    const d = dist(f, t), sp = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Bewegung: Liegt die Figur am oder hinter dem Rand, läuft sie zuerst nach innen, sonst zum Ziel
     const r = Math.hypot(f.x, f.y);
     if (r > b.radius - 0.3 && r > 0) { const mv = Math.min(r - (b.radius - 0.5), sp * dt); f.x -= f.x / r * mv; f.y -= f.y / r * mv; }
     else if (d > f.range) { const mv = Math.min(d - f.range * 0.9, sp * dt); f.x += (t.x - f.x) / d * mv; f.y += (t.y - f.y) / d * mv; const r2 = Math.hypot(f.x, f.y); if (r2 > b.radius - 0.3) { const k = (b.radius - 0.3) / r2; f.x *= k; f.y *= k; } }
-    f.cd -= dt * (f.slow > 0 ? 0.7 : 1);
+    f.cd -= dt * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     if (dist(f, t) <= f.range + 0.05 && f.cd <= 0) {
       f.cd += 1 / f.asDay;
       if (b.vis) b.fx.push({ k: 'line', x1: f.x, y1: f.y, x2: t.x, y2: t.y, d: f.d, ranged: f.c.role === 'F', t: 0.18, T: 0.18 });
@@ -291,11 +302,11 @@ function stepDay(m, b) {
       if (hunt) dmg *= 1.1;
       if (b.betray.some(v => v.from === f.d && v.to === t.d && b.t <= v.until)) dmg *= 1.5;
       hit(m, b, t, dmg, f);
-      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < 1.2).forEach(g => hit(m, b, g, dmg * 0.5, f));
-      if (f.c.ab === 'slow') t.slow = 2;
-      if (f.c.ab === 'poison' && t.poison.length < 3) t.poison.push({ dps: 5, t: 4, src: f });
+      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * CFG.ab.cleave.share, f));
+      if (f.c.ab === 'slow') t.slow = CFG.ab.slow.sec;
+      if (f.c.ab === 'poison' && t.poison.length < CFG.ab.poison.max) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
     }
-    if (f.c.ab === 'stun') { f.abT -= dt; if (f.abT <= 0) { f.abT = 8; if (dist(f, t) <= f.range + 1) t.stun = Math.max(t.stun, 1); } }
+    if (f.c.ab === 'stun') { f.abT -= dt; if (f.abT <= 0) { f.abT = CFG.ab.stun.every; if (dist(f, t) <= f.range + CFG.ab.stun.reach) t.stun = Math.max(t.stun, CFG.ab.stun.sec); } }
   }
   // Ende des Tages
   const standing = new Set(b.fs.filter(f => f.state === 'aktiv').map(f => f.d));
