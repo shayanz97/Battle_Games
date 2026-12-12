@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const E = require('../engine/arena-engine.js');
-const { cleanPick, cleanOrders } = require('../server/validate.js');
+const { cleanPick, cleanPicks, cleanOrders } = require('../server/validate.js');
 
 // Match bis zur ersten Nacht
 function toNight(seed = 11) {
@@ -65,4 +65,21 @@ test('Engine übersteht ungeprüfte Müll-Befehle (zweite Sicherung)', () => {
     const merged = E.mergeOrders(m, 'erz', [{ fig: 0, o }, { fig: 1, o: null }]);
     assert.doesNotThrow(() => { E.night(m, merged ? { erz: merged } : {}); E.morning(m); }, JSON.stringify(o));
   }
+});
+
+test('cleanPicks (Einzelspieler): 1–2 verschiedene Karten aus dem eigenen Angebot', () => {
+  const m = E.newMatch({ seed: 4 }), off = m.offers.erz, fremd = m.offers.gru.find(id => !off.includes(id));
+  assert.deepStrictEqual(cleanPicks(m, 'erz', { cards: [off[0], off[3]], train: [true, 'ja'] }), { cards: [off[0], off[3]], train: [true, false] });
+  assert.deepStrictEqual(cleanPicks(m, 'erz', { cards: [off[1]] }), { cards: [off[1]], train: [false, false] });
+  assert.strictEqual(cleanPicks(m, 'erz', { cards: [off[1], off[1]] }), null);
+  assert.strictEqual(cleanPicks(m, 'erz', { cards: [off[1], fremd] }), null);
+  assert.strictEqual(cleanPicks(m, 'erz', { cards: [] }), null);
+  for (const j of JUNK) { assert.strictEqual(cleanPicks(m, 'erz', j), null); assert.strictEqual(cleanPicks(m, 'erz', { cards: [j] }), null); }
+});
+
+test('cleanOrders mit beiden Figuren (Einzelspieler): Aktionen und Käufe für beide', () => {
+  const m = toNight();
+  const o = cleanOrders(m, 'erz', [0, 1], { target: 1, act: { 0: 'skill', 1: 'rest', 2: 'rest' }, buy: [{ k: 'weapon', i: 0 }, { k: 'food', i: 1 }, { k: 'food', i: 2 }] });
+  assert.deepStrictEqual(o.act, { 0: 'skill', 1: 'rest' });
+  assert.deepStrictEqual(o.buy, [{ k: 'weapon', i: 0 }, { k: 'food', i: 1 }]);
 });

@@ -103,7 +103,7 @@ export class Arena3D {
   setDay(day, mine) {
     this.day = day; this.snaps = []; this.pending = []; this.mine = mine;
     for (const f of this.figs) { this.scene.remove(f.g, f.bg, f.fg, f.sh); f.mats.forEach(m => m.dispose()); }
-    this.figs = day.figs.map(fig => this.makeFig(fig, fig.k === mine));
+    this.figs = day.figs.map(fig => this.makeFig(fig, [].concat(mine).includes(fig.k)));
     const mood = MOOD[day.event && day.event.id] || {};
     this.hemi.color.set(mood.sky || 0xcfd8ff);
     this.sun.color.set(mood.sun || 0xffffff);

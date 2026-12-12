@@ -80,7 +80,7 @@ export class Arena {
       if (fig.role === 'N') c.arc(px, py, rad, 0, Math.PI * 2);
       else { c.moveTo(px, py - rad * 1.15); c.lineTo(px + rad, py + rad * 0.8); c.lineTo(px - rad, py + rad * 0.8); c.closePath(); }
       c.fill();
-      if (fig.k === this.mine) { c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); }
+      if ([].concat(this.mine).includes(fig.k)) { c.lineWidth = 3; c.strokeStyle = '#fff'; c.stroke(); }
       if (bits & FLAG.stun) { c.strokeStyle = '#ffd54a'; c.lineWidth = 2; c.beginPath(); c.arc(px, py, rad + 4, 0, Math.PI * 2); c.stroke(); }
       if (bits & FLAG.poison) { c.fillStyle = '#7bd34a'; c.beginPath(); c.arc(px + rad, py - rad, 4, 0, Math.PI * 2); c.fill(); }
       if (bits & FLAG.slow) { c.fillStyle = '#7fc8ff'; c.beginPath(); c.arc(px - rad, py - rad, 4, 0, Math.PI * 2); c.fill(); }

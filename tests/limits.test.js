@@ -30,7 +30,7 @@ test('ipOf: vertrauter Header, erste Adresse einer Liste, sonst die IP von Colys
 
 test('höchstens 3 offene Räume pro IP; andere IPs und Beitreten sind nicht betroffen', async () => {
   const a = [await create('1.1.1.1'), await create('1.1.1.1'), await create('1.1.1.1')];
-  await assert.rejects(create('1.1.1.1'), /schon 3 Räume offen/);
+  await assert.rejects(create('1.1.1.1'), /err\.roomsOpen:3/);
   const b = await create('2.2.2.2');
   const joined = quiet(await from('1.1.1.1').joinById(b.roomId, { name: 'Gast' })); // Beitreten zählt nicht
   await joined.leave(); await b.leave();
@@ -45,7 +45,7 @@ test('höchstens 10 neue Räume pro IP in 10 Minuten, danach wieder frei', async
   Object.assign(limits.LIMITS, { perWindow: 2 });
   for (let i = 0; i < 2; i++) { const r = await create('3.3.3.3'); await r.leave(); }
   await wait(200);
-  await assert.rejects(create('3.3.3.3'), /Zu viele neue Räume/);
+  await assert.rejects(create('3.3.3.3'), /err\.roomsRecent/);
   assert.strictEqual(limits.checkCreate('3.3.3.3', Date.now() + limits.LIMITS.windowMs + 1), null, 'nach dem Zeitfenster wieder erlaubt');
   assert.strictEqual(DEFAULT.perWindow, 10);
   assert.strictEqual(DEFAULT.active, 3);

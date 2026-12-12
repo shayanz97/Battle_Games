@@ -243,9 +243,10 @@ test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündni
   const t0 = Date.now();
   while (rooms[0].state.phase !== 'nacht') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
   const other = rooms[2].state.players.get(ids[2]).district;
-  rooms[0].send('orders', { target: 1, mark: other, allyOffer: other });
+  const fig0 = rooms[0].state.players.get(ids[0]).fig;
+  rooms[0].send('orders', { target: 1, mark: other, allyOffer: other, act: { [fig0]: 'rest' } });
   await wait(200);
-  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null });
+  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, act: 'rest', buy: [] });
   assert.strictEqual(rooms[0].log.partner.length, 0);
   for (const i of [2, 3]) assert.deepStrictEqual(rooms[i].log.ally[0], { from: rooms[0].state.players.get(ids[0]).district, name: 'S1' });
   assert.strictEqual(rooms[1].log.ally.length, 0);
@@ -332,5 +333,46 @@ test('zu viel Gunst ausgeben: beide Partner kaufen ein Wurfmesser, Gunst reicht 
   while (rooms[0].state.phase === 'nacht') await wait(10);
   const active = figs.filter(s => s === 'aktiv').length;
   assert.strictEqual(x.gunst, active ? 1 : 7, '6 Gunst für ein Wurfmesser, nicht mehr');
+  await leaveAll(rooms);
+});
+
+test('Einzelspieler: wählt 2 Karten mit Training und gibt beiden Figuren Nachtbefehle', async t => {
+  const [r] = await roomWith(1, 'quick');
+  Object.assign(TIMING, { auswahl: 5000, nacht: 5000 }); // Phasen enden nur, weil der Spieler abgibt
+  t.after(() => Object.assign(TIMING, { auswahl: 40, nacht: 40 }));
+  r.send('start');
+  await wait(200);
+  const me = r.state.players.get(r.sessionId), room = matchMaker.getLocalRoomById(r.roomId);
+  assert.strictEqual(me.both, true, 'allein im Raum: steuert beide Figuren');
+  const cards = r.log.offers.cards.map(c => c.id);
+  r.send('pick', { cards: [cards[1], cards[1]] }); // zweimal dieselbe Karte → abgelehnt
+  await wait(60);
+  assert.strictEqual(r.log.rejected, 1);
+  r.send('pick', { cards: [cards[0], cards[2]], train: [true, true], ready: false });
+  await wait(100);
+  assert.strictEqual(r.state.phase, 'auswahl', 'nur angetippt');
+  r.send('pick', { cards: [cards[0], cards[2]], train: [true, true] });
+  await wait(200);
+  const x = room.match.districts.find(y => y.d === me.district);
+  assert.deepStrictEqual(x.figs.map(f => f.id), [cards[0], cards[2]]);
+  assert.strictEqual(x.mentor, E.CFG.mentors - 2, 'zwei Trainings kosten zwei Mentor-Einsätze');
+  const t0 = Date.now();
+  while (r.state.phase !== 'nacht' && r.state.phase !== 'ende') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
+  if (r.state.phase === 'nacht' && x.alive) {
+    r.send('orders', { target: 0, act: { 0: 'rest', 1: 'partner' }, buy: [{ k: 'food', i: 1 }] });
+    await wait(60);
+    assert.deepStrictEqual(room.orders[r.sessionId].act, { 0: 'rest', 1: 'partner' }, 'Befehle für beide Figuren angenommen');
+    assert.deepStrictEqual(room.orders[r.sessionId].buy, [{ k: 'food', i: 1 }]);
+  }
+  await untilEnd(r);
+  await leaveAll([r]);
+});
+
+test('Mehrspieler: Spieler ohne Partner steuern nur ihre eigene Figur', async () => {
+  const rooms = await roomWith(2, 'quick');
+  rooms[0].send('start');
+  await wait(200);
+  for (const r of rooms) assert.strictEqual(r.state.players.get(r.sessionId).both, false);
+  await untilEnd(rooms[0]);
   await leaveAll(rooms);
 });

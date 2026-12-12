@@ -2,6 +2,7 @@
 // damit ein Neuladen der Seite automatisch zurück ins Match führt (Schritt 2.3 auf dem Server).
 import { Client } from '@colyseus/sdk';
 import { played, device } from './progress.js';
+import { t } from './i18n.js';
 
 const KEY = 'battlegames.session';
 
@@ -48,8 +49,11 @@ export async function resume() {
 }
 // Fehlertext vom Server lesbar machen
 export function errorText(e) {
-  const msg = (e && (e.message || String(e))) || 'Unbekannter Fehler';
-  if (/not found|locked|invalid room/i.test(msg)) return 'Raum nicht gefunden. Stimmt der Code?';
-  if (/fetch|network|ECONNREFUSED/i.test(msg)) return 'Server nicht erreichbar.';
-  return msg.replace(/^ServerError\s*\d*:?\s*/, '');
+  const msg = ((e && (e.message || String(e))) || '').replace(/^ServerError\s*\d*:?\s*/, '');
+  const key = msg.match(/^(err\.\w+)(?::(\d+))?$/); // Schlüssel vom Server, z. B. err.roomsOpen:3
+  if (key) return t(key[1], { n: key[2] });
+  if (!msg) return t('err.unknown');
+  if (/not found|locked|invalid room/i.test(msg)) return t('err.notFound');
+  if (/fetch|network|ECONNREFUSED/i.test(msg)) return t('err.offline');
+  return msg;
 }

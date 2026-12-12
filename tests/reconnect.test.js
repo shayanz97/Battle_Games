@@ -137,8 +137,8 @@ test('im Match abgelehnt: fremder Name und Name eines noch verbundenen Spielers'
   const rooms = await roomWith(2);
   rooms[0].send('start');
   await until(() => rooms[0].state.phase === 'auswahl', 'Auswahl');
-  await assert.rejects(new Client(URL).joinById(rooms[0].roomId, { name: 'Fremd' }), /Match läuft schon/);
-  await assert.rejects(new Client(URL).joinById(rooms[0].roomId, { name: 'S2' }), /noch verbunden/);
+  await assert.rejects(new Client(URL).joinById(rooms[0].roomId, { name: 'Fremd' }), /err\.running/);
+  await assert.rejects(new Client(URL).joinById(rooms[0].roomId, { name: 'S2' }), /err\.stillConnected/);
   await leaveAll(rooms);
 });
 

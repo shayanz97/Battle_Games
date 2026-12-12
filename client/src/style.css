@@ -119,3 +119,17 @@ header .chip { flex: none; }
 .pbadge { align-self: flex-start; font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #2b3346; color: var(--text); }
 .partnerline { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #1a1d25; border: 1px solid var(--line); font-size: 14px; }
 .partnerline .ok { color: #6fd48a; }
+/* Nacht gegliedert */
+.night .stats { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--mute); }
+.night .stats b { color: var(--text); } .night .stats .warn { color: var(--acc); }
+.night h4 { margin: 10px 0 6px; font-size: 14px; color: var(--mute); }
+.figline { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; font-size: 14px; margin: 4px 0; }
+.figline .hp { height: 6px; }
+.opts { display: grid; gap: 6px; }
+button.opt { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
+button.opt small { color: var(--mute); font-size: 12px; font-weight: 400; }
+button.opt.on small { color: inherit; }
+.vs { margin: 4px 0 0; font-size: 13px; } .vs.ok { color: #6fd48a; } .vs.no { color: var(--acc); }
+.row.sticky { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(transparent, var(--card) 25%); }
+.row.sticky { flex-wrap: nowrap; align-items: stretch; } .row.sticky .primary { flex: 1; margin-top: 0; }
+.seg.langs { justify-content: center; margin-top: 14px; } .seg.langs button { flex: 0 0 auto; min-width: 56px; }
