@@ -1,6 +1,7 @@
 // Startseite: Name, allein spielen, Raum erstellen oder beitreten
 import { S, esc } from '../state.js';
 import { t } from '../texts.js';
+import { languages, getLang } from '../i18n.js';
 
 export function startView() {
   const f = S.form;
@@ -15,5 +16,11 @@ export function startView() {
     <div class="row"><label>${t('start.code')}<input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" value="${esc(f.code)}"></label>
       <button data-a="join" ${S.busy ? 'disabled' : ''}>${t('start.join')}</button></div>
     <button class="link" data-a="lex">${t('start.rules')}</button>
+    ${langSwitch()}
   </section>`;
+}
+
+// Sprachwahl (DE/EN); gespeichert auf dem Gerät
+export function langSwitch() {
+  return `<div class="seg langs" aria-label="${t('ui.lang')}">${languages().map(l => `<button class="small ${l === getLang() ? 'on' : ''}" data-a="lang" data-v="${l}">${l.toUpperCase()}</button>`).join('')}</div>`;
 }

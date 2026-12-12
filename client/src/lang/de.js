@@ -52,6 +52,7 @@ export default {
   // Allgemein
   'ui.ok': 'Verstanden', 'ui.close': 'Schließen', 'ui.menu': 'Menü', 'ui.feedback': 'Feedback', 'ui.dayN': 'Tag {n}',
   'ui.you': 'Du', 'ui.out': 'raus', 'ui.points': '{n} P.', 'ui.wait': 'Warte …', 'ui.connecting': 'Verbinde …',
+  'ui.lang': 'Sprache',
 
   // Fehler
   'err.name': 'Bitte einen Namen eingeben.',

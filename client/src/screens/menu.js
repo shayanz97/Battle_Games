@@ -1,6 +1,7 @@
 // Menü (☰), Feedback und Regel-Lexikon
 import { S, E, esc, st } from '../state.js';
 import { t, pct, giftName } from '../texts.js';
+import { langSwitch } from './start.js';
 
 // Menü (☰): Raum-Code, Regeln, Feedback, Verlassen
 export function menuView() {
@@ -11,6 +12,7 @@ export function menuView() {
     <button data-a="lex">${t('menu.rules')}</button>
     <button data-a="fb">${t('menu.feedback')}</button>
     <button data-a="menu">${t('menu.continue')}</button>
+    ${langSwitch()}
     ${inMatch ? `<button class="danger" data-a="quit">${t('menu.quit')}</button><p class="hint">${t('menu.quitHint')}</p>`
       : `<button class="danger" data-a="leave">${t('menu.leave')}</button>`}
     </section></main>`;

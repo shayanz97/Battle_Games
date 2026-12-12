@@ -31,15 +31,16 @@ async function waitHttp(url, ms = 20000) {
   try {
     await waitHttp(`http://127.0.0.1:${PORT}/matchmake/`).catch(() => {});
     await waitHttp(WEB);
-    const open = async name => {
-      const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1 });
+    // Anna spielt auf Deutsch, Ben auf Englisch (Sprache aus dem Browser)
+    const open = async (name, locale) => {
+      const ctx = await browser.newContext({ ...devices['Pixel 7'], deviceScaleFactor: 1, locale });
       const page = await ctx.newPage();
       page.on('pageerror', e => errors.push(`${name}: ${e.message}`));
       page.on('console', m => { if (m.type() === 'error' || /WebGL context/i.test(m.text())) errors.push(`${name}: ${m.text()}`); });
       await page.goto(WEB);
       return page;
     };
-    const a = await open('Anna'), b = await open('Ben');
+    const a = await open('Anna', 'de-DE'), b = await open('Ben', 'en-US');
     pages = [a, b];
     // Bei jedem Screenshot: kein unübersetzter Text-Schlüssel (z. B. „night.title“) sichtbar
     const KEYS = /\b(?:ui|start|lobby|pick|fight|bilanz|night|morning|end|menu|fb|lex|log|err|confirm|district|role|tier|ability|abilityText|nightText|actText|giftText|act|event|state|phase|mode|gift)\.[a-zA-Z]+\b/;
@@ -109,9 +110,12 @@ async function waitHttp(url, ms = 20000) {
         if (screen === 'ende') break;
         await sleep(300);
       }
-      await b.waitForSelector('text=Zurück zum Start');
+      await b.waitForSelector('main [data-a=leave]');
+      if (!(await b.textContent('main')).includes('Back to start')) throw new Error('Ben sieht den Endbildschirm nicht auf Englisch');
       await shot(a, tag('ende')); await shot(b, tag('ende-ben'));
-      const resultA = await a.textContent('main'), resultB = await b.textContent('main');
+      // gleiche Platzierung (Reihenfolge der Distrikt-Farben), unabhängig von der Sprache
+      const order = p => p.$$eval('main ol li .chip', els => els.map(e => e.getAttribute('style')).join());
+      const resultA = await order(a), resultB = await order(b);
       if (resultA !== resultB) throw new Error('Unterschiedliches Ergebnis in den zwei Browsern');
       for (const s of ['lobby', 'auswahl', 'tag', 'bilanz', 'ende']) if (!seen.has(s)) throw new Error('Bildschirm nie gesehen: ' + s);
       if (nr === 1 && sent) throw new Error('Im ersten Match gab es Nacht-Befehle');

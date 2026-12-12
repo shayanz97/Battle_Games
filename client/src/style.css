@@ -132,3 +132,4 @@ button.opt.on small { color: inherit; }
 .vs { margin: 4px 0 0; font-size: 13px; } .vs.ok { color: #6fd48a; } .vs.no { color: var(--acc); }
 .row.sticky { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(transparent, var(--card) 25%); }
 .row.sticky { flex-wrap: nowrap; align-items: stretch; } .row.sticky .primary { flex: 1; margin-top: 0; }
+.seg.langs { justify-content: center; margin-top: 14px; } .seg.langs button { flex: 0 0 auto; min-width: 56px; }

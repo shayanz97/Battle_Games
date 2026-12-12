@@ -1,6 +1,7 @@
 // Namen und Beschreibungen für die Anzeige. Die Sätze stehen in lang/<sprache>.js (über t()),
 // die Zahlen kommen aus der Engine (CFG wird übergeben) oder vom Server.
-import { t, has, num, pct } from './i18n.js';
+import { t, has, hasOwn, num, pct } from './i18n.js';
+import de from './lang/de.js';
 export { t, num, pct };
 
 export const COLORS = { erz: '#e0823d', gru: '#4fae5c', sal: '#3f8fd6', fun: '#c95bd1' };
@@ -64,8 +65,10 @@ export function giftText(k, C, who) {
 export function logText(e, cardFallback = id => id) {
   if (typeof e === 'string') return e;
   if (!e || !e.k) return '';
+  // Hat die Sprache keinen eigenen Log-Text, bleibt die ganze Zeile deutsch (auch die Namen)
+  const own = hasOwn('log.' + e.k), dn = d => (own ? districtName(d) : de['district.' + d] || d);
   return t('log.' + e.k, {
-    day: e.day, from: districtName(e.from), to: districtName(e.to), d: districtName(e.d),
-    card: e.card ? cardName(e.card, cardFallback(e.card)) : '', bonus: e.bonus !== undefined ? pct(e.bonus) : '',
+    day: e.day, from: dn(e.from), to: dn(e.to), d: dn(e.d),
+    card: e.card ? (own ? cardName(e.card, cardFallback(e.card)) : cardFallback(e.card)) : '', bonus: e.bonus !== undefined ? (own ? pct(e.bonus) : Math.round(e.bonus * 100) + ' %') : '',
   });
 }

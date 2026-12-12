@@ -2,8 +2,9 @@
 // Fehlt ein Schlüssel in der gewählten Sprache, gilt Deutsch; fehlt er auch dort, erscheint der Schlüssel selbst.
 // Neue Sprache: lang/xx.js mit denselben Schlüsseln anlegen und unten in LANGS eintragen.
 import de from './lang/de.js';
+import en from './lang/en.js';
 
-const LANGS = { de };
+const LANGS = { de, en };
 const KEY = 'battlegames.lang';
 export const languages = () => Object.keys(LANGS);
 
@@ -23,6 +24,8 @@ export function setLang(l) {
 document.documentElement.lang = lang;
 
 export function has(key) { return key in LANGS[lang] || key in de; }
+// Gibt es den Schlüssel in der gewählten Sprache selbst (nicht nur auf Deutsch)?
+export const hasOwn = key => key in LANGS[lang];
 export function t(key, p = {}) {
   const v = key in LANGS[lang] ? LANGS[lang][key] : de[key];
   if (v === undefined) return key;

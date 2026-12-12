@@ -5,7 +5,7 @@ import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
 import { S, esc, st, me, both, view, reset } from './state.js';
-import { t } from './i18n.js';
+import { t, setLang } from './i18n.js';
 import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
@@ -133,6 +133,7 @@ const actions = {
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
+  lang: el => { setLang(el.dataset.v); render(); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
   fb: () => { S.fb = !S.fb; S.menu = false; S.fbState = ''; render(); },
   fbSend: () => {
