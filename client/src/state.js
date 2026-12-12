@@ -12,7 +12,7 @@ const saved0 = JSON.parse(sessionStorage.getItem('battlegames.session') || 'null
 export const S = {
   room: null, error: '', busy: false,
   form: { name: saved0 ? saved0.name : localStorage.getItem('battlegames.name') || '', code: saved0 ? saved0.code : '', fbtext: '' }, // Eingaben überleben Neuzeichnen
-  offers: null, pick: null, train: false, pickRejected: false, picked: false, menu: false, clock: 0,
+  offers: null, pick: null, train: false, picks: [], trainCards: [], pickRejected: false, picked: false, menu: false, clock: 0,
   board: null, log: [], day: null, dayResult: null, morning: null, result: null,
   partner: null, partnerPick: null, allyOffers: [], draft: null, sent: false,
   levels: null, lex: false, // Freischalt-Stufen vom Server · Regel-Lexikon offen
@@ -22,7 +22,7 @@ export const S = {
 export const view = { arena: null };
 
 export function reset() {
-  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, partnerPick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
+  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, picks: [], trainCards: [], partnerPick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
 }
 
 // Zustand erst verwenden, wenn der Server ihn geschickt hat (direkt nach dem Beitritt ist er noch leer)
@@ -34,6 +34,7 @@ export function players() {
   return out;
 }
 export const dname = d => (S.board && S.board.districts.find(x => x.d === d) || {}).name || E.DNAME[d] || d;
+export const both = () => !!(me() && me().both); // Einzelspieler: steuert beide Figuren
 export const myDistrict = () => S.board && me() && S.board.districts.find(x => x.d === me().district);
 export const partnerOf = p => players().find(q => q.id !== S.room.sessionId && q.district === p.district && p.district);
 // Freischalt-Leiter (Skill onboarding-ladder): Stufen kommen vom Server, das Level des Spielers ebenso

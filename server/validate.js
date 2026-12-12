@@ -16,26 +16,36 @@ function cleanPick(m, d, msg) {
   return { card: msg.card, train: msg.train === true };
 }
 
+// Kartenwahl im Einzelspieler: { cards: [Karte, Karte], train: [bool, bool] }, 1–2 verschiedene Karten aus dem Angebot
+function cleanPicks(m, d, msg) {
+  if (!isObj(msg) || !Array.isArray(msg.cards) || !m.offers[d]) return null;
+  const cards = msg.cards.slice(0, 2);
+  if (!cards.length || !cards.every(c => typeof c === 'string' && m.offers[d].includes(c)) || cards[0] === cards[1]) return null;
+  const tr = Array.isArray(msg.train) ? msg.train : [];
+  return { cards, train: [tr[0] === true, tr[1] === true] };
+}
+
 // Nachtbefehle eines Spielers (Format wie botOrders). Rückgabe: sauberes Objekt oder null.
 // Fehlende Angaben bedeuten: keine Heilung, kein Bündnis, Ziel-Distrikt ohne Meinung.
+// fig: Index der eigenen Figur, im Einzelspieler [0, 1] (beide Figuren)
 function cleanOrders(m, d, fig, msg) {
-  const x = m.districts.find(y => y.d === d);
+  const figs = [].concat(fig), x = m.districts.find(y => y.d === d);
   if (!isObj(msg) || !x) return null;
   const o = { target: -1, act: {}, mentor: msg.mentor === true, buy: [], allyOffer: null, allyAccept: null };
   if (Number.isInteger(msg.target) && msg.target >= 0 && msg.target < x.figs.length) o.target = msg.target;
-  if (isObj(msg.act) && ACTS.includes(msg.act[fig])) o.act[fig] = msg.act[fig];
+  if (isObj(msg.act)) for (const f of figs) if (ACTS.includes(msg.act[f])) o.act[f] = msg.act[f];
   if (Array.isArray(msg.buy)) {
     for (const b of msg.buy.slice(0, MAX_BUY)) {
       if (!isObj(b)) continue;
       if (b.k === 'heal' && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
-      else if ((b.k === 'weapon' || b.k === 'food') && b.i === fig) o.buy.push({ k: b.k, i: fig }); // nur für die eigene Figur
+      else if ((b.k === 'weapon' || b.k === 'food') && figs.includes(b.i)) o.buy.push({ k: b.k, i: b.i }); // nur für eigene Figuren
     }
   }
   if (msg.mark === null || otherAlive(m, d, msg.mark)) o.mark = msg.mark; // sonst: keine Meinung zum Ziel-Distrikt
   if (otherAlive(m, d, msg.allyOffer)) o.allyOffer = msg.allyOffer;
   if (otherAlive(m, d, msg.allyAccept)) o.allyAccept = msg.allyAccept;
-  if (Array.isArray(msg.rush) && msg.rush.includes(fig)) o.rush = [fig];
+  if (Array.isArray(msg.rush)) { const r = figs.filter(f => msg.rush.includes(f)); if (r.length) o.rush = r; }
   return o;
 }
 
-module.exports = { cleanPick, cleanOrders, otherAlive, MAX_BUY };
+module.exports = { cleanPick, cleanPicks, cleanOrders, otherAlive, MAX_BUY };

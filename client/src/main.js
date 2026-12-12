@@ -4,7 +4,7 @@
 import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
-import { S, esc, st, me, view, reset } from './state.js';
+import { S, esc, st, me, both, view, reset } from './state.js';
 import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
@@ -41,9 +41,9 @@ function attach(room) {
   room.onMessage('levels', l => { S.levels = l; render(); });
   room.onMessage('time', t => { S.clock = t - Date.now(); }); // Abstand Server-Uhr zu Handy-Uhr
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
-  room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.pickRejected = false; S.picked = false; render(); });
+  room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.picks = []; S.trainCards = []; S.pickRejected = false; S.picked = false; render(); });
   room.onMessage('partnerPick', o => { S.partnerPick = o; render(); });
-  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picked = false; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
+  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
   room.onMessage('board', b => {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
@@ -80,30 +80,49 @@ function newDraft(b) {
   const sg = (b.own && b.own.suggest) || {}, p = me();
   S.draft = {
     day: b.day, target: sg.target ?? -1, act: sg.act ? sg.act[p.fig] || 'skill' : 'skill',
+    acts: { 0: (sg.act && sg.act[0]) || 'skill', 1: (sg.act && sg.act[1]) || 'skill' }, // Einzelspieler: beide Figuren
     mentor: false, buy: [], mark: sg.mark ?? null, allyOffer: null, allyAccept: null,
   };
   S.sent = false; S.partner = null; S.allyOffers = [];
 }
+// Käufe im Entwurf: 'heal' oder 'weapon'/'food' (eigene Figur), im Einzelspieler 'weapon:0', 'food:1' usw.
 function orders() {
-  const d = S.draft, fig = me().fig;
-  return { target: d.target, act: { [fig]: d.act }, mentor: d.mentor, buy: d.buy.map(k => (k === 'heal' ? { k } : { k, i: fig })), mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
+  const d = S.draft, fig = me().fig, solo = both();
+  const buy = d.buy.map(b => { const [k, i] = b.split(':'); return k === 'heal' ? { k } : { k, i: i === undefined ? fig : +i }; });
+  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, buy, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
+}
+// Einzelspieler: beide Karten und Training schicken
+function sendPicks(ready) {
+  S.room.send('pick', { cards: S.picks, train: S.picks.map(c => S.trainCards.includes(c)), ...(ready ? {} : { ready: false }) });
 }
 
 // ---------- Aktionen (Klicks) ----------
 const actions = {
   create: () => { const { name } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); attach(await createRoom(name, 'quick')); }); },
+  // Einzelspieler: eigener Raum, sofort starten; die anderen 3 Distrikte spielen Bots
+  solo: () => { const { name } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); const room = await createRoom(name, 'quick'); attach(room); room.send('start'); }); },
   join: () => { const { name, code } = form(); run(async () => { if (!name || !code) throw new Error('Bitte Name und Raum-Code eingeben.'); attach(await joinRoom(code, name)); }); },
   partner: el => S.room.send('partner', me().partner === el.dataset.id ? '' : el.dataset.id),
   mode: el => S.room.send('mode', el.dataset.mode),
   start: () => S.room.send('start'),
   // Antippen wählt nur aus (zählt, falls die Zeit abläuft); erst „Bereit“ schließt die Wahl ab
-  pick: el => { S.pick = el.dataset.card; S.picked = false; S.pickRejected = false; S.room.send('pick', { card: S.pick, train: S.train, ready: false }); render(); },
+  pick: el => {
+    if (both()) { // 2 von 4: antippen wählt oder nimmt zurück; bei 2 gewählten ersetzt die neue die zweite
+      const c = el.dataset.card, p = S.picks;
+      S.picks = p.includes(c) ? p.filter(x => x !== c) : p.length < 2 ? p.concat(c) : [p[0], c];
+      S.trainCards = S.trainCards.filter(x => S.picks.includes(x));
+      S.picked = false; S.pickRejected = false; if (S.picks.length) sendPicks(false); render(); return;
+    }
+    S.pick = el.dataset.card; S.picked = false; S.pickRejected = false; S.room.send('pick', { card: S.pick, train: S.train, ready: false }); render(); },
+  trainCard: el => { const c = el.dataset.card; S.trainCards = S.trainCards.includes(c) ? S.trainCards.filter(x => x !== c) : S.trainCards.concat(c); S.picked = false; sendPicks(false); render(); },
   train: () => { S.train = !S.train; S.picked = false; if (S.pick) S.room.send('pick', { card: S.pick, train: S.train, ready: false }); render(); },
-  ready: () => { if (!S.pick) return; S.picked = true; S.room.send('pick', { card: S.pick, train: S.train }); render(); },
+  ready: () => {
+    if (both()) { if (S.picks.length !== 2) return; S.picked = true; sendPicks(true); render(); return; }
+    if (!S.pick) return; S.picked = true; S.room.send('pick', { card: S.pick, train: S.train }); render(); },
   menu: () => { S.menu = !S.menu; render(); },
   quit: () => { if (confirm('Match verlassen? Ein Bot spielt für dich weiter. Mit deinem Namen und dem Raum-Code kannst du später wieder einsteigen.')) actions.leave(); },
   target: el => setDraft({ target: +el.dataset.v }),
-  act: el => setDraft({ act: el.dataset.v }),
+  act: el => (el.dataset.fig !== undefined ? setDraft({ acts: { ...S.draft.acts, [el.dataset.fig]: el.dataset.v } }) : setDraft({ act: el.dataset.v })),
   mentor: () => setDraft({ mentor: !S.draft.mentor }),
   buy: el => { const k = el.dataset.v, b = S.draft.buy; setDraft({ buy: b.includes(k) ? b.filter(x => x !== k) : b.concat(k) }); },
   mark: el => setDraft({ mark: el.dataset.v || null }),
@@ -156,7 +175,7 @@ function render() {
   if (phase === 'tag') {
     const p = me();
     view.arena = makeArena();
-    if (S.day) view.arena.setDay(S.day, p && p.district + p.fig);
+    if (S.day) view.arena.setDay(S.day, p && (p.both ? [p.district + 0, p.district + 1] : p.district + p.fig));
     view.arena.start();
     resetTips(); // Seitenleiste wird neu gebaut; ihr Hinweis soll erhalten bleiben
     document.getElementById('side').innerHTML = tagSide();

@@ -10,7 +10,7 @@ const { Room, ServerError } = require('@colyseus/core');
 const { schema, t } = require('@colyseus/schema');
 const E = require('../engine/arena-engine.js');
 const V = require('./views.js');
-const { cleanPick, cleanOrders } = require('./validate.js');
+const { cleanPick, cleanPicks, cleanOrders } = require('./validate.js');
 const stats = require('./stats.js');
 const limits = require('./limits.js');
 const live = require('./live.js');
@@ -30,6 +30,9 @@ const RECONNECT_SEC = 30;
 // Match 1: Betreuer übernimmt die Nacht · ab Match 2: eigene Nacht, Mentor und Training · ab Match 3: Bündnisse · ab Match 4: Klassisch
 const LEVEL = { nacht: 1, mentor: 1, buendnis: 2, klassisch: 3 };
 const LEVEL_MAX = 9;
+// Wer steuert beide Figuren seines Distrikts selbst (2 Karten, beide Nacht-Aktionen)?
+// 'solo': nur wer allein im Raum ist (Einzelspieler). Offen (Jason): auch Spieler ohne Partner im Mehrspieler → 'alone'.
+const BOTH_FIGS = 'solo';
 const levelOf = v => (Number.isInteger(v) ? Math.min(LEVEL_MAX, Math.max(0, v)) : LEVEL_MAX); // ohne Angabe: erfahren
 
 const Player = schema({
@@ -41,6 +44,7 @@ const Player = schema({
   partner: t.string(),  // sessionId des Wunschpartners in der Lobby ('' = keiner); Team nur bei gegenseitiger Wahl
   ready: t.boolean(),   // Eingabe für die laufende Phase abgegeben
   level: t.number(),    // gespielte Matches laut Client (0 = erstes Match), höchstens LEVEL_MAX
+  both: t.boolean(),    // steuert beide Figuren des Distrikts (Einzelspieler, siehe BOTH_FIGS)
 }, 'Player');
 
 const ArenaState = schema({
@@ -130,10 +134,18 @@ class ArenaRoom extends Room {
     this.onMessage('pick', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'auswahl' || !p) return;
-      const pick = cleanPick(this.match, p.district, msg), slots = this.picks[p.district];
-      if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
-      slots[p.fig] = pick.card;
-      this.train[p.district][p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
+      const slots = this.picks[p.district], train = this.train[p.district];
+      if (p.both && msg && Array.isArray(msg.cards)) {
+        // Einzelspieler: { cards: [Karte Figur 0, Karte Figur 1], train: [bool, bool] }
+        const pick = cleanPicks(this.match, p.district, msg);
+        if (!pick) return client.send('rejected', { type: 'pick' });
+        [0, 1].forEach(i => { slots[i] = pick.cards[i] || null; train[i] = !!slots[i] && pick.train[i] && p.level >= LEVEL.mentor; });
+      } else {
+        const pick = cleanPick(this.match, p.district, msg);
+        if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
+        slots[p.fig] = pick.card;
+        train[p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
+      }
       // ready: false = nur angetippt (zählt, wenn die Zeit abläuft); sonst ist der Spieler fertig
       p.ready = !(msg && msg.ready === false);
       this.sendPartnerPick(p);
@@ -144,7 +156,7 @@ class ArenaRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'nacht' || !p || !this.districtOf(p).alive) return;
       if (p.level < LEVEL.nacht) return; // erstes Match: der Betreuer entscheidet
-      const o = cleanOrders(this.match, p.district, p.fig, msg);
+      const o = cleanOrders(this.match, p.district, p.both ? [0, 1] : p.fig, msg);
       if (!o) return client.send('rejected', { type: 'orders' });
       this.orders[client.sessionId] = o;
       p.ready = true;
@@ -229,6 +241,7 @@ class ArenaRoom extends Room {
     p.partner = '';
     p.ready = false;
     p.level = levelOf(options && options.level);
+    p.both = false;
     this.state.players.set(client.sessionId, p);
   }
 
@@ -262,7 +275,7 @@ class ArenaRoom extends Room {
     delete this.pending[oldId];
     if (wait && wait.reject) wait.reject(); // alte automatische Rückkehr abbrechen
     const p = new Player();
-    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready', 'level']) p[k] = old[k];
+    for (const k of ['name', 'host', 'district', 'fig', 'partner', 'ready', 'level', 'both']) p[k] = old[k];
     p.connected = true;
     this.state.players.delete(oldId);
     this.state.players.set(sid, p);
@@ -312,6 +325,11 @@ class ArenaRoom extends Room {
       p.district = st.district; p.fig = st.fig;
       (this.seatOf[st.district] = this.seatOf[st.district] || [null, null])[st.fig] = id;
     });
+    // Einzelspieler: steuert beide Figuren seines Distrikts
+    ids.forEach(id => {
+      const p = this.state.players.get(id), seat = this.seatOf[p.district];
+      p.both = !seat[1 - p.fig] && (BOTH_FIGS === 'alone' || ids.length === 1);
+    });
     this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
     this.seed = seed;
     this.startedAt = Date.now();
@@ -319,7 +337,7 @@ class ArenaRoom extends Room {
     stats.track('match_start', {
       room: this.roomId, mode: this.state.mode, players: ps.length, districts: Object.keys(this.seatOf).length,
       teams: Object.values(this.seatOf).filter(s => s[0] && s[1]).length, newbies: ps.filter(p => p.level === 0).length,
-      levels: ps.map(p => p.level), devices: ids.map(id => this.meta[id] && this.meta[id].device).filter(Boolean),
+      levels: ps.map(p => p.level), solo: ps.filter(p => p.both).length, devices: ids.map(id => this.meta[id] && this.meta[id].device).filter(Boolean),
     });
     // Nicht sperren: ein gesperrter Raum ließe auch keinen Wiedereinstieg per Code zu. Wer ab jetzt hinein darf,
     // entscheidet onAuth (nur Wiedereinstieg auf den Platz eines getrennten Spielers). Mehr Verbindungen zulassen,
@@ -422,8 +440,9 @@ class ArenaRoom extends Room {
     const m = this.match, ordersBy = {};
     for (const x of E.aliveDistricts(m)) {
       const seat = this.seatOf[x.d]; if (!seat) continue;
+      const solo = [seat[0], seat[1]].map(id => id && this.state.players.get(id)).find(p => p && p.both);
       const parts = [0, 1].map(fig => {
-        const id = seat[fig], p = id && this.state.players.get(id);
+        const id = seat[fig] || (solo ? seat[1 - fig] : null), p = id && this.state.players.get(id);
         return { fig, p, o: p && p.connected ? this.orders[id] || null : null };
       });
       // Wer Bündnisse noch nicht kennt, schließt sich der Wahl des Partners an (sonst blockiert die Einigungsregel)

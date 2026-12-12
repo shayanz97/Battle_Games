@@ -131,7 +131,7 @@ async function waitHttp(url, ms = 20000) {
     // Statistik und Feedback auf dem Server
     const read = f => fs.existsSync(path.join(DATA, f)) ? fs.readFileSync(path.join(DATA, f), 'utf8').trim().split('\n').map(l => JSON.parse(l)) : [];
     const ev = read('stats.jsonl'), fb = read('feedback.jsonl'), count = e => ev.filter(x => x.ev === e).length;
-    if (count('match_start') !== 2 || count('match_end') !== 2) throw new Error('Match-Start/-Ende fehlen in der Statistik');
+    if (count('match_start') !== 2 || count('match_end') !== 2) throw new Error('Match-Start/-Ende fehlen in der Statistik: ' + count('match_start') + '/' + count('match_end'));
     const tuts = ev.filter(x => x.ev === 'tutorial_step');
     if (!tuts.some(x => x.id === 'auswahl' && x.done) || !tuts.some(x => x.id === 'betreuer')) throw new Error('Einstiegs-Schritte fehlen in der Statistik');
     if (tuts.some(x => x.id === 'klassisch')) throw new Error('Hinweis „Klassisch“ vor der Freischaltung gezeigt');

@@ -10,8 +10,8 @@ export function tagView() {
 export function tagSide() {
   const d = S.day, p = me(); if (!d) return '';
   const ev = d.event ? EVENT[d.event.id] || d.event.id : '', ally = p && d.allies[p.district];
-  return `${tip('tag', 'Der Kampf läuft von selbst. Deine Figur ist weiß markiert. Außerhalb des roten Rings verliert man Leben, und der Ring wird kleiner.')}
+  return `${tip('tag', `Der Kampf läuft von selbst. ${p && p.both ? 'Deine Figuren sind' : 'Deine Figur ist'} weiß markiert. Außerhalb des roten Rings verliert man Leben, und der Ring wird kleiner.`)}
     <p class="banner">${d.finale ? 'Finale! ' : ''}${esc(ev)}${d.event && d.event.target ? ' – trifft ' + chip(d.event.target) : ''}</p>
-    <p class="legend">${view.arena && view.arena.is3d ? 'Säule mit Schild: Nahkampf · Spitze mit Bogen: Fernkampf · weißer Ring: deine Figur' : '● Nahkampf ▲ Fernkampf · weiß umrandet: deine Figur'}</p>
+    <p class="legend">${view.arena && view.arena.is3d ? 'Säule mit Schild: Nahkampf · Spitze mit Bogen: Fernkampf · weißer Ring: ' + (p && p.both ? 'deine Figuren' : 'deine Figur') : '● Nahkampf ▲ Fernkampf · weiß umrandet: ' + (p && p.both ? 'deine Figuren' : 'deine Figur')}</p>
     ${ally ? `<p>Bündnis mit ${chip(ally)}</p>${can('buendnis') ? '<button class="danger" data-a="betray">Verrat!</button>' : ''}` : ''}`;
 }
