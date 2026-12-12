@@ -31,7 +31,8 @@ const RECONNECT_SEC = 30;
 const LEVEL = { nacht: 1, mentor: 1, buendnis: 2, klassisch: 3 };
 const LEVEL_MAX = 9;
 // Wer steuert beide Figuren seines Distrikts selbst (2 Karten, beide Nacht-Aktionen)?
-// 'solo': nur wer allein im Raum ist (Einzelspieler). Offen (Jason): auch Spieler ohne Partner im Mehrspieler → 'alone'.
+// 'solo': nur wer allein im Raum ist (Einzelspieler). 'alone' wäre: auch Spieler ohne Partner im Mehrspieler
+// (Jason, 12.12.: erstmal nicht).
 const BOTH_FIGS = 'solo';
 const levelOf = v => (Number.isInteger(v) ? Math.min(LEVEL_MAX, Math.max(0, v)) : LEVEL_MAX); // ohne Angabe: erfahren
 
