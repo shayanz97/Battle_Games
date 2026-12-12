@@ -1,7 +1,7 @@
 // Bausteine, die mehrere Bildschirme benutzen: Hinweise, Distrikt-Chip, Knopfreihen, Tabellen, Kopfzeile.
 import { S, E, esc, st, me, dname } from './state.js';
 import { seen } from './progress.js';
-import { COLORS, PHASE } from './texts.js';
+import { t, COLORS, phaseName, cardName, logText } from './texts.js';
 
 // Hinweis beim ersten Vorkommen: höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder
 let tipShown = false;
@@ -18,9 +18,11 @@ export function tip(id, text, when = true) {
   if (!when || tipShown || seen(id)) return '';
   tipShown = true;
   tut(id);
-  return `<div class="tip" data-tip="${id}"><p>${text}</p><button class="small" data-a="tip" data-id="${id}">Verstanden</button></div>`;
+  return `<div class="tip" data-tip="${id}"><p>${text}</p><button class="small" data-a="tip" data-id="${id}">${t('ui.ok')}</button></div>`;
 }
 export const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(dname(d))}</span>`;
+// Name einer Figur aus dem Board (Kartenname in der gewählten Sprache)
+export const figName = f => cardName(f.id, f.name);
 
 export function seg(action, items, cur, dis = () => false) {
   return `<div class="seg">${items.map(([v, label]) => `<button class="${String(cur) === String(v) ? 'on' : ''}" data-a="${action}" data-v="${esc(v ?? '')}" ${dis(v) ? 'disabled' : ''}>${label}</button>`).join('')}</div>`;
@@ -28,19 +30,22 @@ export function seg(action, items, cur, dis = () => false) {
 
 export function standings() {
   return `<table class="stand">${S.board.districts.slice().sort((a, b) => b.points - a.points).map(x => `<tr class="${x.alive ? '' : 'out'}">
-    <td>${chip(x.d)}</td><td>${x.points} P.</td><td>${x.figs.map(f => `<span class="fig s-${f.state}" title="${esc(f.name)}">${esc(f.name)} ${f.state === 'gefallen' ? '✝' : Math.round(f.hp / f.maxHp * 100) + '%'}</span>`).join(' ')}</td>
+    <td>${chip(x.d)}</td><td>${t('ui.points', { n: x.points })}</td><td>${x.figs.map(f => `<span class="fig s-${f.state}" title="${esc(figName(f))}">${esc(figName(f))} ${f.state === 'gefallen' ? '✝' : Math.round(f.hp / f.maxHp * 100) + '%'}</span>`).join(' ')}</td>
     <td>${x.ally ? '🤝 ' + esc(dname(x.ally)) : ''}</td></tr>`).join('')}</table>`;
 }
 
+// Log: Ereignisse aus der Engine, als Text in der gewählten Sprache
 export function logView() {
-  return `<details class="log"><summary>Log (${S.log.length})</summary><ul>${S.log.slice().reverse().map(l => `<li>${esc(l)}</li>`).join('')}</ul></details>`;
+  const names = {}; // Kartennamen aus dem Board (Ersatz, falls die Sprache keinen eigenen hat)
+  if (S.board) S.board.districts.forEach(x => x.figs.forEach(f => { names[f.id] = f.name; }));
+  return `<details class="log"><summary>${t('log.title', { n: S.log.length })}</summary><ul>${S.log.slice().reverse().map(l => `<li>${esc(logText(l, id => names[id] || (E.CARD[id] || {}).name || id))}</li>`).join('')}</ul></details>`;
 }
 
 export function header() {
   const s = st();
-  return `<header><button class="small lexbtn" data-a="menu" aria-label="Menü">☰</button>
-    <span class="ph">${esc(PHASE[s.phase] || s.phase)}${s.day ? ' · Tag ' + s.day : ''}</span>
-    <span id="timer">${timerText()}</span><button class="small lexbtn" data-a="fb" aria-label="Feedback">💬</button></header>`;
+  return `<header><button class="small lexbtn" data-a="menu" aria-label="${t('ui.menu')}">☰</button>
+    <span class="ph">${esc(phaseName(s.phase))}${s.day ? ' · ' + t('ui.dayN', { n: s.day }) : ''}</span>
+    <span id="timer">${timerText()}</span><button class="small lexbtn" data-a="fb" aria-label="${t('ui.feedback')}">💬</button></header>`;
 }
 
 // Restzeit der Phase als m:ss, gerechnet mit der Server-Uhr
@@ -60,9 +65,9 @@ export function districtBar() {
   const figsKnown = s.phase !== 'auswahl'; // in der Auswahl stehen die Figuren noch nicht fest
   const order = E.D.map(d => b.districts.find(x => x.d === d)).filter(Boolean);
   return `<div class="dbar">${order.map(x => `<div class="dist ${x.alive ? '' : 'out'} ${p && x.d === p.district ? 'mine' : ''}" style="--c:${COLORS[x.d] || '#888'}">
-    <div class="dtop"><span class="dname">${esc(x.name)}</span><span class="dpts">${x.points}</span></div>
-    ${figsKnown ? x.figs.map(f => `<div class="hp ${f.state}" title="${esc(f.name)}"><i id="hp-${f.k}" style="width:${f.state === 'gefallen' ? 0 : Math.max(0, Math.round(f.hp / f.maxHp * 100))}%"></i></div>`).join('') : '<div class="hp"></div><div class="hp"></div>'}
-    <div class="dtag">${p && x.d === p.district ? 'Du' : x.alive ? (x.ally ? '🤝 ' + esc(dname(x.ally)) : '') : 'raus'}</div>
+    <div class="dtop"><span class="dname">${esc(dname(x.d))}</span><span class="dpts">${x.points}</span></div>
+    ${figsKnown ? x.figs.map(f => `<div class="hp ${f.state}" title="${esc(figName(f))}"><i id="hp-${f.k}" style="width:${f.state === 'gefallen' ? 0 : Math.max(0, Math.round(f.hp / f.maxHp * 100))}%"></i></div>`).join('') : '<div class="hp"></div><div class="hp"></div>'}
+    <div class="dtag">${p && x.d === p.district ? t('ui.you') : x.alive ? (x.ally ? '🤝 ' + esc(dname(x.ally)) : '') : t('ui.out')}</div>
   </div>`).join('')}</div>`;
 }
 // Lebensbalken im Kampf aus einem Snapshot nachführen (f: je Figur [x, y, Leben, …] in der Reihenfolge von S.day.figs)

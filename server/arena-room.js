@@ -57,10 +57,11 @@ const ArenaState = schema({
   players: t.map(Player),
 }, 'ArenaState');
 
+// Fehlermeldungen an Clients sind Schlüssel (err.xxx oder err.xxx:zahl); den Text liefert der Client in seiner Sprache.
 // Belegte Raum-Codes dieses Server-Prozesses
 const usedCodes = new Set();
 function newCode() {
-  if (usedCodes.size >= 9000) throw new ServerError(503, 'Gerade sind alle Räume belegt.');
+  if (usedCodes.size >= 9000) throw new ServerError(503, 'err.roomsFull');
   let c;
   do c = String(1000 + Math.floor(Math.random() * 9000)); while (usedCodes.has(c));
   usedCodes.add(c);
@@ -201,7 +202,7 @@ class ArenaRoom extends Room {
 
   onAuth(client, options = {}, context = {}) {
     const name = cleanName(options.name);
-    if (!name) throw new ServerError(400, `Bitte einen Namen mit 1 bis ${NAME_MAX} Zeichen angeben.`);
+    if (!name) throw new ServerError(400, `err.nameLength:${NAME_MAX}`);
     // Wer als Erster beitritt, hat den Raum erstellt: Limit pro IP prüfen und zählen
     if (!this.hostIp && this.state.players.size === 0 && this.state.phase === 'lobby') {
       const ip = limits.ipOf(context), why = limits.checkCreate(ip);
@@ -211,12 +212,12 @@ class ArenaRoom extends Room {
     }
     const same = [...this.state.players.entries()].find(([, p]) => p.name.toLowerCase() === name.toLowerCase());
     if (this.state.phase === 'lobby') {
-      if (same) throw new ServerError(409, 'Der Name ist in diesem Raum schon vergeben.');
+      if (same) throw new ServerError(409, 'err.nameTaken');
       return { name };
     }
     // Laufendes Match: nur Wiedereinstieg auf den Platz eines getrennten Spielers mit genau diesem Namen
-    if (!same) throw new ServerError(409, 'Das Match läuft schon. Wiedereinstieg nur mit deinem Namen aus diesem Match.');
-    if (same[1].connected) throw new ServerError(409, 'Dieser Spieler ist noch verbunden.');
+    if (!same) throw new ServerError(409, 'err.running');
+    if (same[1].connected) throw new ServerError(409, 'err.stillConnected');
     return { name, rejoin: same[0] };
   }
 

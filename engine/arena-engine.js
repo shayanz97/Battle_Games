@@ -218,7 +218,7 @@ function setupDay(m) {
       if (p && p.alive && p.figs.some(f => f.state === 'aktiv' && pct(f) < 0.25) && rng() < 0.4 && !finale) {
         b.betray.push({ from: x.d, to: p.d, until: 3 });
         x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-        m.log.push(`Tag ${m.day}: ${DNAME[x.d]} verrät ${DNAME[p.d]}.`);
+        m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
       }
     }
   });
@@ -267,7 +267,7 @@ function stepDay(m, b) {
       if (dw > 0.4) { const mv = Math.min(dw, sp0 * dt); f.x += (w.x - f.x) / dw * mv; f.y += (w.y - f.y) / dw * mv; }
       if (Math.hypot(w.x - f.x, w.y - f.y) <= 0.45) {
         w.holder = f; f.rush = false; f.perm *= 1 + CFG.fuellhornBonus; f.atkDay *= 1 + CFG.fuellhornBonus;
-        m.log.push(`Tag ${m.day}: ${f.c.name} (${DNAME[f.d]}) holt die Super Gun (+${Math.round(CFG.fuellhornBonus * 100)} % Schaden).`);
+        m.log.push({ k: 'superGun', day: m.day, d: f.d, card: f.id, bonus: CFG.fuellhornBonus });
         if (b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'Super Gun!', t: 1.4, T: 1.4 });
       }
       continue;
@@ -441,7 +441,7 @@ function night(m, ordersBy = {}) {
       const live = x.figs.filter(f => f.state !== 'gefallen');
       const f = live.find(g => g.state === 'kritisch') || live.filter(g => g.state === 'aktiv').sort((a, c) => pct(a) - pct(c))[0];
       f.hp = Math.max(f.hp, 0.2 * f.maxHp); f.state = 'aktiv'; m.chuteUsed = (m.chuteUsed || 0) + 1;
-      m.log.push(`Nacht ${m.day}: Ein Airdrop rettet ${f.c.name} (${DNAME[x.d]}).`);
+      m.log.push({ k: 'airdrop', day: m.day, d: x.d, card: f.id });
       res.chute = { d: x.d, fig: f };
       live.filter(g => g !== f && g.state === 'aktiv').forEach(g => prepare(g));
       const o = ordersBy[x.d]; if (x.isHuman && o && o.mark !== undefined) x.mark = o.mark;
@@ -486,7 +486,7 @@ function betray(m, b, d) {
   const p = m.districts.find(y => y.d === x.ally);
   b.betray.push({ from: x.d, to: p.d, until: b.t + 3 });
   x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-  m.log.push(`Tag ${m.day}: ${DNAME[x.d]} verrät ${DNAME[p.d]}.`);
+  m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
   return true;
 }
 // Mehrspieler: Befehle der Spieler eines Distrikts zu einem Befehl für night() zusammenführen.
@@ -538,7 +538,7 @@ function morning(m) {
   // Fällt der Waffenträger, bleibt die Waffe an seiner Stelle liegen, bis jemand sie holt
   if (m.weapon && m.weapon.holder && m.weapon.holder.state === 'gefallen') {
     const h = m.weapon.holder; m.weapon = { x: h.x || 0, y: h.y || 0, holder: null, droppedBy: h.c.name };
-    m.log.push(`Tag ${m.day}: Die Super Gun von ${h.c.name} liegt jetzt in der Arena.`);
+    m.log.push({ k: 'superGunDrop', day: m.day, d: h.d, card: h.id });
   }
   m.fallen.push(...fallenNow);
   const out = before.filter(x => x.figs.every(f => f.state === 'gefallen'));

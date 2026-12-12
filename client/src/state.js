@@ -1,12 +1,13 @@
 // Zustand des Clients und Hilfen zum Lesen. Keine Spielregeln: Werte kommen vom Server oder aus der Engine.
 import * as Engine from '../../engine/arena-engine.js';
 import { played } from './progress.js';
+import { districtName } from './texts.js';
+export { pct } from './i18n.js';
 
 // Entwicklung: Engine setzt window.ArenaEngine; im Build wird sie als CommonJS-Modul eingebunden.
 export const E = window.ArenaEngine || Engine.default || Engine; // nur Konstanten lesen (Werte, Namen), nie Regeln ausführen
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-export const pct = v => Math.round(v * 100) + ' %';
 
 const saved0 = JSON.parse(sessionStorage.getItem('battlegames.session') || 'null');
 export const S = {
@@ -33,7 +34,7 @@ export function players() {
   if (st()) st().players.forEach((p, id) => out.push({ id, name: p.name, host: p.host, connected: p.connected, district: p.district, fig: p.fig, partner: p.partner, ready: p.ready, level: p.level }));
   return out;
 }
-export const dname = d => (S.board && S.board.districts.find(x => x.d === d) || {}).name || E.DNAME[d] || d;
+export const dname = d => districtName(d);
 export const both = () => !!(me() && me().both); // Einzelspieler: steuert beide Figuren
 export const myDistrict = () => S.board && me() && S.board.districts.find(x => x.d === me().district);
 export const partnerOf = p => players().find(q => q.id !== S.room.sessionId && q.district === p.district && p.district);

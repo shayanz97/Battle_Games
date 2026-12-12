@@ -22,10 +22,10 @@ function ipOf(context = {}) {
 // Darf diese IP jetzt einen Raum erstellen? Gibt null (ja) oder einen Fehlertext zurück.
 function checkCreate(ip, now = Date.now()) {
   if (!LIMITS.enabled) return null;
-  if ((active.get(ip) || 0) >= LIMITS.active) return `Von deiner Verbindung sind schon ${LIMITS.active} Räume offen. Schließe einen oder tritt einem bestehenden bei.`;
+  if ((active.get(ip) || 0) >= LIMITS.active) return `err.roomsOpen:${LIMITS.active}`; // Text im Client (lang/*.js)
   const recent = (created.get(ip) || []).filter(t => now - t < LIMITS.windowMs);
   created.set(ip, recent);
-  if (recent.length >= LIMITS.perWindow) return 'Zu viele neue Räume in kurzer Zeit. Bitte ein paar Minuten warten.';
+  if (recent.length >= LIMITS.perWindow) return 'err.roomsRecent';
   return null;
 }
 function roomOpened(ip, now = Date.now()) {

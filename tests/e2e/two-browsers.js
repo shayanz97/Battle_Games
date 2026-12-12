@@ -41,7 +41,13 @@ async function waitHttp(url, ms = 20000) {
     };
     const a = await open('Anna'), b = await open('Ben');
     pages = [a, b];
-    const shot = async (p, n) => p.screenshot({ path: path.join(SHOTS, n + '.png') });
+    // Bei jedem Screenshot: kein unübersetzter Text-Schlüssel (z. B. „night.title“) sichtbar
+    const KEYS = /\b(?:ui|start|lobby|pick|fight|bilanz|night|morning|end|menu|fb|lex|log|err|confirm|district|role|tier|ability|abilityText|nightText|actText|giftText|act|event|state|phase|mode|gift)\.[a-zA-Z]+\b/;
+    const shot = async (p, n) => {
+      const text = await p.evaluate(() => document.body.innerText);
+      const m = text.match(KEYS); if (m) throw new Error(`Unübersetzter Schlüssel auf ${n}: ${m[0]}`);
+      return p.screenshot({ path: path.join(SHOTS, n + '.png') });
+    };
 
     // Ein Match von der Lobby bis zum Ende. nr = 1: erstes Match (Betreuer übernimmt die Nacht)
     const playMatch = async nr => {

@@ -5,6 +5,7 @@ import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
 import { S, esc, st, me, both, view, reset } from './state.js';
+import { t } from './i18n.js';
 import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
@@ -43,7 +44,7 @@ function attach(room) {
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
   room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.picks = []; S.trainCards = []; S.pickRejected = false; S.picked = false; render(); });
   room.onMessage('partnerPick', o => { S.partnerPick = o; render(); });
-  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = 'Eingabe ungültig.'; render(); });
+  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = t('err.input'); render(); });
   room.onMessage('board', b => {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
@@ -64,7 +65,7 @@ function attach(room) {
   room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
   room.onLeave(code => {
     if (S.room !== room) return;
-    S.room = null; S.error = code === 4000 || code === 1000 ? '' : 'Verbindung verloren. Mit Name und Raum-Code kannst du wieder einsteigen.';
+    S.room = null; S.error = code === 4000 || code === 1000 ? '' : t('err.lost');
     render();
   });
   render();
@@ -98,10 +99,10 @@ function sendPicks(ready) {
 
 // ---------- Aktionen (Klicks) ----------
 const actions = {
-  create: () => { const { name } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); attach(await createRoom(name, 'quick')); }); },
+  create: () => { const { name } = form(); run(async () => { if (!name) throw new Error(t('err.name')); attach(await createRoom(name, 'quick')); }); },
   // Einzelspieler: eigener Raum, sofort starten; die anderen 3 Distrikte spielen Bots
-  solo: () => { const { name } = form(); run(async () => { if (!name) throw new Error('Bitte einen Namen eingeben.'); const room = await createRoom(name, 'quick'); attach(room); room.send('start'); }); },
-  join: () => { const { name, code } = form(); run(async () => { if (!name || !code) throw new Error('Bitte Name und Raum-Code eingeben.'); attach(await joinRoom(code, name)); }); },
+  solo: () => { const { name } = form(); run(async () => { if (!name) throw new Error(t('err.name')); const room = await createRoom(name, 'quick'); attach(room); room.send('start'); }); },
+  join: () => { const { name, code } = form(); run(async () => { if (!name || !code) throw new Error(t('err.nameCode')); attach(await joinRoom(code, name)); }); },
   partner: el => S.room.send('partner', me().partner === el.dataset.id ? '' : el.dataset.id),
   mode: el => S.room.send('mode', el.dataset.mode),
   start: () => S.room.send('start'),
@@ -120,7 +121,7 @@ const actions = {
     if (both()) { if (S.picks.length !== 2) return; S.picked = true; sendPicks(true); render(); return; }
     if (!S.pick) return; S.picked = true; S.room.send('pick', { card: S.pick, train: S.train }); render(); },
   menu: () => { S.menu = !S.menu; render(); },
-  quit: () => { if (confirm('Match verlassen? Ein Bot spielt für dich weiter. Mit deinem Namen und dem Raum-Code kannst du später wieder einsteigen.')) actions.leave(); },
+  quit: () => { if (confirm(t('confirm.quit'))) actions.leave(); },
   target: el => setDraft({ target: +el.dataset.v }),
   act: el => (el.dataset.fig !== undefined ? setDraft({ acts: { ...S.draft.acts, [el.dataset.fig]: el.dataset.v } }) : setDraft({ act: el.dataset.v })),
   mentor: () => setDraft({ mentor: !S.draft.mentor }),
@@ -131,7 +132,7 @@ const actions = {
   suggest: () => { newDraft(S.board); render(); },
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
-  betray: () => { if (confirm('Bündnis wirklich brechen? Ihr verliert die Hälfte eurer Gunst.')) S.room.send('betray'); },
+  betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
   fb: () => { S.fb = !S.fb; S.menu = false; S.fbState = ''; render(); },
   fbSend: () => {
@@ -167,7 +168,7 @@ function render() {
     app.innerHTML = S.lex ? lexView() : S.fb ? feedbackView() : menuView(); return;
   }
   if (phase !== 'tag') stopArena();
-  if (S.room && !s) { app.innerHTML = '<main><p>Verbinde …</p></main>'; app.dataset.screen = 'verbinde'; return; }
+  if (S.room && !s) { app.innerHTML = `<main><p>${t('ui.connecting')}</p></main>`; app.dataset.screen = 'verbinde'; return; }
   if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
   app.dataset.screen = phase;
   const screen = SCREENS[phase] || startView;
