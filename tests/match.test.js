@@ -243,9 +243,10 @@ test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündni
   const t0 = Date.now();
   while (rooms[0].state.phase !== 'nacht') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
   const other = rooms[2].state.players.get(ids[2]).district;
-  rooms[0].send('orders', { target: 1, mark: other, allyOffer: other });
+  const fig0 = rooms[0].state.players.get(ids[0]).fig;
+  rooms[0].send('orders', { target: 1, mark: other, allyOffer: other, act: { [fig0]: 'rest' } });
   await wait(200);
-  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null });
+  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, act: 'rest', buy: [] });
   assert.strictEqual(rooms[0].log.partner.length, 0);
   for (const i of [2, 3]) assert.deepStrictEqual(rooms[i].log.ally[0], { from: rooms[0].state.players.get(ids[0]).district, name: 'S1' });
   assert.strictEqual(rooms[1].log.ally.length, 0);

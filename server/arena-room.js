@@ -487,7 +487,7 @@ class ArenaRoom extends Room {
   sendLiveNight(id, p, o) {
     const seat = this.seatOf[p.district], partner = seat && seat[1 - p.fig];
     const c = partner && this.clients.getById(partner);
-    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null });
+    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null, act: (o.act && o.act[p.fig]) || null, buy: (o.buy || []).map(b => b.k) });
     if (typeof o.allyOffer === 'string' && o.allyOffer !== p.district && this.seatOf[o.allyOffer])
       for (const tid of this.seatOf[o.allyOffer]) { const tc = tid && this.clients.getById(tid); if (tc) tc.send('allyOffer', { from: p.district, name: p.name }); }
   }

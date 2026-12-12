@@ -54,3 +54,16 @@ export function nightText(n, C) {
     default: return [NIGHT[n] || n, ''];
   }
 }
+// Nacht-Aktion der eigenen Figur: Wirkung (die Nachtfähigkeit selbst beschreibt nightText)
+export function actText(a, C) {
+  if (a === 'rest') return `wird sie heute geheilt, kommen ${p100(C.rest)} dazu`;
+  if (a === 'partner') return `wird die andere Figur geheilt, kommen ${p100(C.partner)} dazu`;
+  return '';
+}
+// Geschenke: Wirkung (Preis steht in C.gift)
+export function giftText(k, C) {
+  if (k === 'heal') return `heilt die gewählte Figur zusätzlich um ${p100(C.night.heal20)}`;
+  if (k === 'weapon') return `deine Figur hat am nächsten Tag ${p100(C.prep.weapon - 1)} mehr Angriff`;
+  if (k === 'food') return `deine Figur greift am nächsten Tag ${p100(C.prep.food - 1)} schneller an`;
+  return '';
+}
