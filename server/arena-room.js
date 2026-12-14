@@ -21,7 +21,7 @@ const MODES = ['quick', 'classic'];
 // Phasenlängen in ms. Dieselben Zeiten rechnet die Engine in m.durationSec (scoreDay).
 // tick = echte Zeit pro stepDay (CFG.dt = 0,1 s Spielzeit), steps = Kampfschritte pro tick (1 = Echtzeit).
 // Tests verkürzen die Zeiten und erhöhen steps (Zeitraffer); die Colyseus-Uhr löst nur etwa 50 ms auf.
-const TIMING = { auswahl: 30000, bilanz: 8000, nacht: 30000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
+const TIMING = { auswahl: 30000, bilanz: 8000, nacht: E.CFG.nightSec * 1000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
 // Höchstens so viele Nachrichten pro Sekunde je Client, sonst wird er getrennt (Schutz gegen Fluten)
 const MAX_MSG_PER_SEC = 20;
 // So lange darf sich ein Client nach einem Abbruch automatisch neu verbinden (Sekunden)

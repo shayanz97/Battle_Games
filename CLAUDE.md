@@ -15,6 +15,7 @@ Freunde spielen über einen Link zusammen online im Browser.
 - Neue Grafik (Low-Poly-3D mit three.js oder hochwertiges 2D – Entscheidung steht in `docs/entscheidungen.md`)
 - Einfacher Einstieg: erstes Match nur Auswahl + Aufstellung + Kampf, weitere Systeme werden erklärt, wenn sie zum ersten Mal vorkommen
 - Feedback-Knopf und einfache Statistik (Match-Start, Match-Ende, Abbruch, Tutorial-Schritte)
+- Seit 14.12.: Mentor mit Gunst-Budget, Taktik im Kampf (Rückzug, Spezial-Knopf), mehr zwischen Distrikten (Geschenke, geheimer Verrat, Bündnis mit Pfand) – Details in `docs/plan.md` Abschnitt 5
 
 **Nicht drin (nicht anfangen, auch wenn es naheliegt):**
 - Login/Accounts (Spielername reicht), Shop, Season Pass, Werbung
