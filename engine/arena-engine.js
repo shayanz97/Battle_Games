@@ -17,11 +17,11 @@ function makeRng(seed) {
 const CFG = {
   // Angriff 14.12.2026 um 25 % gesenkt (vorher N 18, F 15): Figuren sollen länger leben (Jasons Wahl)
   base: { N: { hp: 1000, atk: 13.5, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 11.25, as: 0.8, arm: 0, range: 3.5 } },
-  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe; danach ×1,03 / ×0,98 nach der Vorbereitung
+  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe; danach ×1,03 / ×0,98 nach der Vorbereitung; ×0,95 / ×1,02 nach den Haltungen
   mod: { e1:{hp:1.015,atk:0.95}, e2:{hp:1.115,atk:1.05}, e3:{hp:1.115,atk:1.05}, e4:{hp:1.115,atk:1.05}, e5:{hp:1.115,atk:1.2}, e6:{hp:1.215,atk:1.35}, e7:{hp:1.115,atk:1.05}, e8:{hp:1.265,atk:1.05},
-         g1:{atk:1.419,hp:1.223}, g2:{atk:1.419,hp:1.223}, g3:{atk:1.256,hp:1.092}, g4:{atk:1.419,hp:1.31}, g5:{atk:1.419,hp:1.179}, g6:{atk:1.419,hp:1.179}, g7:{atk:1.419,hp:1.179}, g8:{atk:1.419,hp:1.179},
+         g1:{atk:1.348,hp:1.162}, g2:{atk:1.348,hp:1.162}, g3:{atk:1.193,hp:1.037}, g4:{atk:1.348,hp:1.245}, g5:{atk:1.348,hp:1.12}, g6:{atk:1.348,hp:1.12}, g7:{atk:1.348,hp:1.12}, g8:{atk:1.348,hp:1.12},
          s1:{hp:0.9}, s2:{hp:1.05,atk:1.15}, s3:{hp:0.82}, s4:{hp:1.05}, s5:{hp:0.95,atk:1.0}, s6:{hp:1.0,atk:1.8}, s7:{hp:1.0,atk:1.3}, s8:{hp:0.95},
-         f1:{hp:0.894,atk:0.833}, f2:{hp:0.8,atk:0.907}, f3:{hp:1.082,atk:1.256}, f4:{hp:0.988,atk:1.021}, f5:{hp:0.894,atk:0.645}, f6:{hp:0.894,atk:0.907}, f7:{hp:0.894,atk:0.907}, f8:{hp:1.082,atk:0.907}, n5:{hp:1.1,atk:1.1} },
+         f1:{hp:0.912,atk:0.85}, f2:{hp:0.816,atk:0.925}, f3:{hp:1.104,atk:1.281}, f4:{hp:1.008,atk:1.041}, f5:{hp:0.912,atk:0.658}, f6:{hp:0.912,atk:0.925}, f7:{hp:0.912,atk:0.925}, f8:{hp:1.104,atk:0.925}, n5:{hp:1.1,atk:1.1} },
   tier: { G: 1.2, S: 1.0, B: 0.92 },
   quickHp: 0.7,
   speed: 1.5, dt: 0.1, dayLen: 20, radius: 5,
@@ -41,6 +41,15 @@ const CFG = {
   quickFinaleDay: 4,
   rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
   gunstKo: 2,
+  // Zusammenspiel der zwei Figuren eines Distrikts (Jason, 16.12.): Haltung je Figur, jederzeit umschaltbar
+  team: {
+    coverDist: 1.2,    // „Partner decken“: so nah bleibt die Figur beim Partner
+    coverShare: 0.3,   // … und fängt diesen Anteil des Schadens ab, der den Partner trifft
+    revengeSec: 4,     // „Rache“: Angreifer des Partners aus den letzten so vielen Sekunden
+    focus: 1.15,       // beide Figuren treffen dasselbe Ziel: × focus Schaden
+    focusWindow: 2,    // „dasselbe Ziel“ = Partner hat es in den letzten so vielen Sekunden getroffen
+    bot: { coverBelow: 0.4, selfAbove: 0.5 }, // Bots decken, wenn der Partner darunter und sie selbst darüber liegen
+  },
   // Zwischen den Distrikten (Jason, 14.12.)
   betrayal: {
     spont: { mul: 1.5, sec: 3 },   // spontaner Verrat im Kampf: × mul Schaden gegen den alten Partner für sec s
@@ -244,6 +253,7 @@ function setupDay(m) {
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
       f.retreat = 0; f.spec = null; f.usedRetreat = false; f.usedSpecial = false; f.auto = !x.isHuman;
+      f.stance = f.stance || 'attack'; f.lastHitBy = null; f.lastHitAt = -99; f.tgt = null; f.tgtAt = -99;
       fs.push(f);
     });
   });
@@ -274,8 +284,14 @@ function setupDay(m) {
 const allyOf = (m, d) => { const x = m.districts.find(y => y.d === d); return x ? x.ally : null; };
 const dist = (a, c) => Math.hypot(a.x - c.x, a.y - c.y);
 const nearest = (f, list) => list.reduce((a, c) => (dist(f, c) < dist(f, a) ? c : a));
-function hit(m, b, t, amount, src) {
+function hit(m, b, t, amount, src, shared) {
   if (t.state !== 'aktiv' || amount <= 0) return;
+  // „Partner decken“: die deckende Figur fängt einen Teil ab (nicht weiter verteilt)
+  if (!shared) {
+    const g = b.fs.find(o => o !== t && o.d === t.d && o.stance === 'cover' && o.state === 'aktiv' && dist(o, t) <= CFG.team.coverDist + 0.3);
+    if (g) { const part = amount * CFG.team.coverShare; amount -= part; hit(m, b, g, part, src, true); }
+  }
+  if (src) { t.lastHitBy = src; t.lastHitAt = b.t; }
   let a = amount;
   if (t.retreat > 0) a *= CFG.tactic.retreat.dmg;
   if (t.shield > 0) { const s = Math.min(t.shield, a); t.shield -= s; a -= s; }
@@ -318,6 +334,10 @@ function stepDay(m, b) {
     const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally && g.camo <= 0 && (!(g.retreat > 0) || dist(f, g) <= f.range + 0.5));
     if (!en.length) continue;
     let t;
+    const mate = b.fs.find(g => g !== f && g.d === f.d && g.state === 'aktiv');
+    if (f.auto) autoStance(b, f, mate);
+    // Angreifer des Partners (für Rache und Decken), wenn er noch kämpft und kürzlich getroffen hat
+    const foe = mate && mate.lastHitBy && en.includes(mate.lastHitBy) && b.t - mate.lastHitAt <= CFG.team.revengeSec ? mate.lastHitBy : null;
     const inRange = en.filter(g => dist(f, g) <= f.range + 0.5);
     if (f.c.ab === 'execute' && inRange.length) t = inRange.reduce((a, c) => (pct(c) < pct(a) ? c : a));
     else if (f.c.ab === 'execute') t = nearest(f, en);
@@ -329,11 +349,16 @@ function stepDay(m, b) {
       const h = m.weapon && m.weapon.holder;
       if (!x.isHuman && h && en.includes(h) && dist(f, h) <= dist(f, n) * 1.5) t = h;
     }
+    if (f.stance === 'revenge' && foe) t = foe;
+    if (f.stance === 'cover' && mate) t = foe || nearest(mate, en);
     if (f.auto) { autoTactic(m, b, f, t, en); if (f.retreat > 0) continue; }
     const d = dist(f, t), sp = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Bewegung: Liegt die Figur am oder hinter dem Rand, läuft sie zuerst nach innen, sonst zum Ziel
     const r = Math.hypot(f.x, f.y);
     if (r > b.radius - 0.3 && r > 0) { const mv = Math.min(r - (b.radius - 0.5), sp * dt); f.x -= f.x / r * mv; f.y -= f.y / r * mv; }
+    else if (f.stance === 'cover' && mate && d > f.range && dist(f, mate) > CFG.team.coverDist) {
+      const dm = dist(f, mate), mv = Math.min(dm - CFG.team.coverDist * 0.8, sp * dt); f.x += (mate.x - f.x) / dm * mv; f.y += (mate.y - f.y) / dm * mv;
+    }
     else if (d > f.range) { const mv = Math.min(d - f.range * 0.9, sp * dt); f.x += (t.x - f.x) / d * mv; f.y += (t.y - f.y) / d * mv; const r2 = Math.hypot(f.x, f.y); if (r2 > b.radius - 0.3) { const k = (b.radius - 0.3) / r2; f.x *= k; f.y *= k; } }
     f.cd -= dt * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     if (dist(f, t) <= f.range + 0.05 && f.cd <= 0) {
@@ -348,6 +373,9 @@ function stepDay(m, b) {
       if (sp2 === 'rage') dmg *= X.rage;
       if (sp2 === 'execute') dmg *= pct(t) < X.execute.low ? X.execute.hi : X.execute.lo;
       if (sp2 && b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'spezial', d: f.d, t: 1.2, T: 1.2 });
+      // Fokus: Partner hat dasselbe Ziel gerade getroffen
+      if (mate && mate.tgt === t && b.t - mate.tgtAt <= CFG.team.focusWindow) dmg *= CFG.team.focus;
+      f.tgt = t; f.tgtAt = b.t;
       hit(m, b, t, dmg, f);
       if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * (sp2 === 'cleave' ? X.cleave : CFG.ab.cleave.share), f));
       if (f.c.ab === 'slow') t.slow = sp2 === 'slow' ? X.slow : CFG.ab.slow.sec;
@@ -385,6 +413,19 @@ function command(m, b, d, i, kind) {
     return true;
   }
   return false;
+}
+// Haltung einer Figur setzen: 'attack' | 'cover' | 'revenge'. Bleibt, bis sie geändert wird (auch über Nacht).
+function setStance(m, b, d, i, s) {
+  const x = m.districts.find(y => y.d === d), f = x && x.figs[i];
+  if (!f || f.state === 'gefallen' || !['attack', 'cover', 'revenge'].includes(s)) return false;
+  f.stance = s;
+  if (b && b.vis && b.fs.includes(f)) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'stance_' + s, d: f.d, t: 1.2, T: 1.2 });
+  return true;
+}
+// Bots: decken, wenn der Partner schwach ist; Rache, wenn er gerade angegriffen wird; sonst angreifen
+function autoStance(b, f, mate) {
+  const B = CFG.team.bot;
+  f.stance = !mate ? 'attack' : pct(mate) < B.coverBelow && pct(f) > B.selfAbove ? 'cover' : b.t - mate.lastHitAt <= 1 ? 'revenge' : 'attack';
 }
 // Rückzug: zum Startplatz des eigenen Distrikts am Rand laufen
 function retreatStep(m, b, f, dt) {
@@ -734,6 +775,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { shop, buy, canBuy, priceFor, botShop, command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { setStance, shop, buy, canBuy, priceFor, botShop, command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

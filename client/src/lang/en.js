@@ -130,7 +130,9 @@ export default {
   'fight.legend2d': '● melee ▲ ranged · white outline: {mine}',
   'fight.retreat': 'Retreat', 'fight.special': 'Special: {name}', 'fight.rage': 'Rage Strike',
   'fight.tipTactic': 'Each figure has one retreat per day ({sec} s to your own edge, {pct} less damage, no attacks) and one special (boosted ability; without an ability: next hit deals double). If you do not tap, nothing happens.',
-  'fx.spezial': 'Special!', 'fx.rueckzug': 'Retreat!',
+  'fx.spezial': 'Special!', 'fx.rueckzug': 'Retreat!', 'fx.stance_attack': 'Attack!', 'fx.stance_cover': 'Covering!', 'fx.stance_revenge': 'Revenge!',
+  'fight.stance.attack': 'Attack', 'fight.stance.cover': 'Cover partner', 'fight.stance.revenge': 'Revenge',
+  'fight.tipStance': 'Switch stance any time: Attack (nearest enemy), Cover partner (stays close and takes {share} of their damage), Revenge (attacks whoever is hitting your partner). If you both hit the same target, you deal {focus} more damage.',
   'fight.mine': 'your figure', 'fight.mineSolo': 'your figures',
   'fight.ally': 'Alliance with {chip}', 'fight.betray': 'Betray!', 'fight.betrayPlanned': 'Planned betrayal!',
 

@@ -23,7 +23,7 @@ export const S = {
 export const view = { arena: null };
 
 export function reset() {
-  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, picks: [], trainCards: [], partnerPick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false });
+  Object.assign(S, { room: null, menu: false, picked: false, offers: null, pick: null, picks: [], trainCards: [], partnerPick: null, board: null, log: [], day: null, dayResult: null, morning: null, result: null, partner: null, allyOffers: [], draft: null, sent: false, stance: null });
 }
 
 // Zustand erst verwenden, wenn der Server ihn geschickt hat (direkt nach dem Beitritt ist er noch leer)

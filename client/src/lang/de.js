@@ -130,7 +130,9 @@ export default {
   'fight.legend2d': '● Nahkampf ▲ Fernkampf · weiß umrandet: {mine}',
   'fight.retreat': 'Rückzug', 'fight.special': 'Spezial: {name}', 'fight.rage': 'Wutschlag',
   'fight.tipTactic': 'Jede Figur hat pro Tag einen Rückzug ({sec} s an den eigenen Rand, {pct} weniger Schaden, greift nicht an) und ein Spezial (verstärkte Fähigkeit, ohne Fähigkeit: nächster Treffer doppelt). Tippst du nicht, passiert nichts.',
-  'fx.spezial': 'Spezial!', 'fx.rueckzug': 'Rückzug!',
+  'fx.spezial': 'Spezial!', 'fx.rueckzug': 'Rückzug!', 'fx.stance_attack': 'Angriff!', 'fx.stance_cover': 'Deckt!', 'fx.stance_revenge': 'Rache!',
+  'fight.stance.attack': 'Angriff', 'fight.stance.cover': 'Partner decken', 'fight.stance.revenge': 'Rache',
+  'fight.tipStance': 'Haltung jederzeit wechseln: Angriff (nächster Gegner), Partner decken (bleibt beim Partner und fängt {share} seines Schadens ab), Rache (greift an, wer den Partner gerade trifft). Trefft ihr beide dasselbe Ziel, macht ihr {focus} mehr Schaden.',
   'fight.mine': 'deine Figur', 'fight.mineSolo': 'deine Figuren',
   'fight.ally': 'Bündnis mit {chip}', 'fight.betray': 'Verrat!', 'fight.betrayPlanned': 'Geplanter Verrat!',
 
@@ -210,6 +212,7 @@ export default {
   'lex.train': 'Training', 'lex.trainText': 'Eine trainierte Figur hat +{pct} Angriff. Training gibt es nur bei der Auswahl und kostet Gunst.',
   'lex.gifts': 'Gunst und Vorbereitung', 'lex.giftsText': 'Jeder Distrikt startet mit {start} Gunst, Training kostet {train}. Mehr Gunst gibt es nach jedem Kampftag (für Schwächere etwas mehr), für K.o. und Rettungen. Vor jedem Kampf kauft ihr einen Gegenstand pro Figur: {list} Gunst. Bis auf Essen ist alles für alle zusammen knapp. Jede Nacht gibt es {sponsors} Sponsoren-Angebote zum halben Preis.',
   'lex.rescue': 'Partner retten', 'lex.rescueText': 'Fällt eine Figur auf 0, kann die andere Figur nachts ihre Aktion opfern. Dann steht sie mit {pct} Leben wieder auf (+{gunst} Gunst), einmal pro Figur und Match.',
+  'lex.team': 'Haltung und Zusammenspiel', 'lex.teamText': 'Jede Figur hat eine Haltung, die ihr jederzeit wechseln könnt: Angriff, Partner decken (bleibt beim Partner und fängt {share} seines Schadens ab) oder Rache (greift an, wer den Partner gerade trifft). Treffen beide Figuren dasselbe Ziel, machen sie {focus} mehr Schaden.',
   'lex.tactic': 'Rückzug und Spezial', 'lex.tacticText': 'Im Kampf hat jede Figur pro Tag einen Rückzug ({sec} s an den eigenen Rand, {pct} weniger Schaden, keine Angriffe) und ein Spezial: die Fähigkeit der Karte einmal verstärkt, ohne Fähigkeit ein doppelter Treffer.',
   'lex.ally': 'Bündnis und Verrat', 'lex.allyText': 'Ein Bündnis gilt für den nächsten Tag, wenn der andere Distrikt annimmt. Wer es im Kampf bricht, verliert die Hälfte seiner Gunst und kann zwei Nächte lang kein neues Bündnis schließen.',
   'lex.chute': 'Airdrop', 'lex.chuteText': 'Ab Tag 3 kann einmal pro Match ein Airdrop eine Figur in Not retten.',

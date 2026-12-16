@@ -139,3 +139,5 @@ button.opt.on small { color: inherit; }
 .tactic button.on { opacity: .45; }
 /* Versionsnummer auf Startseite und im Menü */
 .version { text-align: center; opacity: .5; font-size: .8em; margin: 8px 0 0; }
+.tactic .stance { flex: 1 0 100%; }
+.tactic .stance button.on-stance { outline: 2px solid #ffd54a; }

@@ -66,8 +66,9 @@ Ersetzt den Satz „Der Vorsprung geht in Qualität, nicht in neue Systeme“ f�
 | 5.4 | ✅ (PR 6) Taktik im Kampf: Rückzug, Spezial-Knopf | Engine + Client + Tests, Bots nutzen es |
 | 5.5 | ✅ (PR 6) Zwischen Distrikten: Geschenke an Verbündete, geheimer Verratsplan + „wachsam“, Bündnis mit Pfand | Engine + Client + Tests |
 | 5.6 | Schnell-Chat: erst mit Jason besprechen | Entscheidung steht |
+| 5.7 | ✅ (v0.0.8) Zusammenspiel im Distrikt: Haltungen Angriff / Partner decken / Rache, Fokus-Bonus | Engine + Client + Tests, Simulation |
 
-**Januar (im Plan behalten):** Aufstellung vor dem Kampf (vorne/hinten/Flanke), Vorratskisten in der Mitte (in der Darstellung sichtbar, mit Anzeige wer sie bekommt), Deckung (Felsen, Bäume), Ziel antippen/Fokus.
+**Januar (im Plan behalten):** Aufstellung vor dem Kampf (vorne/hinten/Flanke), Vorratskisten in der Mitte (in der Darstellung sichtbar, mit Anzeige wer sie bekommt), Deckung (Felsen, Bäume), Ziel antippen/Gegner für den Partner markieren, Team-Kombo (beide Spezial fast gleichzeitig), Aufstellung zusammen/getrennt, Verband im Kampf.
 
 **Do 24.12.: Link an Freunde.**
 

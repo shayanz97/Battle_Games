@@ -46,6 +46,7 @@ export function lexView() {
     ['train', { pct: pct(C.train) }],
     ['gifts', { start: C.startGunst, train: C.trainCost, list: Object.keys(g).map(k => `${giftName(k)} ${g[k]}`).join(', '), sponsors: C.shop.sponsors }],
     ['rescue', { pct: pct(C.rescue.hp), gunst: C.rescue.gunst }],
+    ['team', { share: pct(C.team.coverShare), focus: pct(C.team.focus - 1) }],
     ['tactic', { sec: C.tactic.retreat.sec, pct: pct(1 - C.tactic.retreat.dmg) }],
     ['ally', {}],
     ['chute', {}],
