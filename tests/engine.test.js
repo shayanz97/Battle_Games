@@ -289,6 +289,7 @@ test('Gunst an den Verbündeten schenken, höchstens giftMax', () => {
   const { m, e, s } = allied(53);
   const b = E.setupDay(m); E.runDay(m, b); E.scoreDay(m, b);
   e.gunst = 20; const sg = s.gunst;
+  for (const f of [...e.figs, ...s.figs]) f.rescued = true; // keine Rettungs-Gunst in dieser Nacht
   E.night(m, { erz: { target: -1, act: {}, giftAlly: 99 } });
   assert.strictEqual(s.gunst, sg + E.CFG.betrayal.pledge + E.CFG.betrayal.giftMax, 'Pfand zurück + Geschenk');
   assert.ok(m.log.some(x => x.k === 'geschenk' && x.n === E.CFG.betrayal.giftMax));
@@ -301,4 +302,30 @@ test('Wachsam kostet Gunst; Plan und Wachsam gelten nur einen Tag', () => {
   assert.strictEqual(e.gunst, 10 - E.CFG.betrayal.watchCost);
   E.morning(m); const b = E.setupDay(m); E.runDay(m, b); E.scoreDay(m, b); E.night(m, {});
   assert.strictEqual(e.watch, false); assert.strictEqual(e.plan, false);
+});
+
+// Zusammenspiel im Distrikt (Jason, 16.12.)
+test('Haltung: Partner decken fängt Schaden ab und merkt sich den Angreifer', () => {
+  const m = E.newMatch({ seed: 61, humans: ['erz'] }), b = E.setupDay(m), [a, c] = dist(m, 'erz').figs;
+  assert.ok(E.setStance(m, b, 'erz', 1, 'cover'));
+  assert.ok(!E.setStance(m, b, 'erz', 1, 'tanzen'), 'unbekannte Haltung');
+  const enemy = b.fs.find(f => f.d !== 'erz'), share = E.CFG.team.coverShare;
+  Object.assign(c, { x: a.x + 0.5, y: a.y, shield: 0, hp: c.maxHp, stun: 1, poison: [] });
+  // genau 100 Schaden auf a in einem Schritt (Gift mit Quelle), beide betäubt, damit sonst nichts passiert
+  Object.assign(a, { shield: 0, hp: a.maxHp, stun: 1, poison: [{ dps: 100 / E.CFG.dt, t: E.CFG.dt / 2, src: enemy }] });
+  E.stepDay(m, b);
+  assert.ok(Math.abs((a.maxHp - a.hp) - 100 * (1 - share)) < 1e-6, 'Partner nimmt weniger');
+  assert.ok(Math.abs((c.maxHp - c.hp) - 100 * share) < 1e-6, 'deckende Figur fängt ab');
+  assert.strictEqual(a.lastHitBy, enemy, 'Angreifer gemerkt (für Rache)');
+});
+
+test('Haltung bleibt über Nacht, Bots wählen selbst', () => {
+  const m = E.newMatch({ seed: 62, humans: ['erz'] }); let b = E.setupDay(m);
+  E.setStance(m, b, 'erz', 0, 'revenge');
+  E.runDay(m, b); E.scoreDay(m, b); E.night(m, {}); E.morning(m); E.shop(m);
+  b = E.setupDay(m);
+  const f = dist(m, 'erz').figs[0];
+  if (f.state !== 'gefallen') assert.strictEqual(f.stance, 'revenge');
+  E.runDay(m, b);
+  assert.ok(m.districts.filter(x => x.d !== 'erz').flatMap(x => x.figs).some(g => g.stance), 'Bots haben eine Haltung');
 });

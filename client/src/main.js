@@ -134,6 +134,7 @@ const actions = {
   suggest: () => { newDraft(S.board); render(); },
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept, giftAlly: o.giftAlly || 0, planBetray: !!o.planBetray }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
+  stance: el => { const p = me(), i = +el.dataset.fig; S.stance = { ...(S.stance || {}), [p.district + i]: el.dataset.v }; S.room.send('stance', { fig: i, s: el.dataset.v }); render(); },
   cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
   shop: el => S.room.send('buy', { i: +el.dataset.fig, k: el.dataset.v }),
   shopDone: () => S.room.send('shopDone'),

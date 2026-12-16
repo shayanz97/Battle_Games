@@ -42,7 +42,7 @@ function snapshot(b, sent) {
 function board(m, d, phase, extra = {}) {
   const pub = m.districts.map(x => ({
     d: x.d, name: E.DNAME[x.d], points: x.points, alive: x.alive, place: x.place, ally: x.ally || null, human: !!x.isHuman,
-    figs: x.figs.map((f, i) => ({ k: x.d + i, id: f.id, name: f.c.name, role: f.c.role, hp: Math.round(f.hp), maxHp: Math.round(f.maxHp), state: f.state, trained: f.trained, rescued: !!f.rescued })),
+    figs: x.figs.map((f, i) => ({ k: x.d + i, id: f.id, name: f.c.name, role: f.c.role, hp: Math.round(f.hp), maxHp: Math.round(f.maxHp), state: f.state, trained: f.trained, rescued: !!f.rescued, ...(x.d === d ? { stance: f.stance || 'attack' } : {}) })),
   }));
   const x = m.districts.find(y => y.d === d);
   let own = null;

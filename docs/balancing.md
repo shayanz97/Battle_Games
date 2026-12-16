@@ -96,3 +96,17 @@ Bündnis: jeder legt 3 Gunst Pfand ein, friedlich zurück, beim Verrat an den Ve
 | Ø Tage | 9.4 | 9.4 | 4.0 | 4.0 |
 | Ø Minuten | 15.0 | 15.0 | 7.5 | 7.5 |
 | max Minuten | 29.9 | 26.9 | 8.4 | 8.4 |
+
+## 2026-12-16 – Haltungen (Angriff, Partner decken, Rache) und Fokus
+
+Haltung je Figur, jederzeit umschaltbar (Werte in `CFG.team`): Decken fängt 30 % des Schadens am Partner ab, Rache greift den Angreifer des Partners an, Fokus +15 %, wenn beide dasselbe Ziel treffen. Bots wählen selbst (decken, wenn der Partner unter 40 % und sie selbst über 50 % liegen; Rache, wenn der Partner gerade getroffen wurde). Erste Messung ohne Ausgleich: Grünwald 30,1 % (Klassisch) / 33,7 % (Schnell). Ausgleich: Grünwald-Karten × 0,95, Funkenwerk × 1,02.
+
+| | Klassisch vorher | Klassisch nachher | Schnell vorher | Schnell nachher |
+|---|---|---|---|---|
+| Erzhafen | 25.8 % | 22.4 % | 24.2 % | 28.2 % |
+| Grünwald | 20.9 % | 24.9 % | 29.4 % | 28.0 % |
+| Salzküste | 25.9 % | 24.4 % | 24.6 % | 21.6 % |
+| Funkenwerk | 27.5 % | 28.2 % | 21.9 % | 22.2 % |
+| Ø Tage | 9.4 | 8.6 | 4.0 | 4.0 |
+| Ø Minuten | 15.0 | 13.8 | 7.5 | 7.1 |
+| max Minuten | 26.9 | 26.9 | 8.4 | 8.4 |

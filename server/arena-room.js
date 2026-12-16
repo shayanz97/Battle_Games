@@ -205,6 +205,13 @@ class ArenaRoom extends Room {
       p.ready = true; this.shopped.add(p.district);
       this.checkReady();
     });
+    // Haltung der eigenen Figur ({ fig, s: 'attack' | 'cover' | 'revenge' }), jederzeit im Match
+    this.onMessage('stance', (client, msg) => {
+      const p = this.state.players.get(client.sessionId), ph = this.state.phase;
+      if (!this.match || ph === 'lobby' || ph === 'ende' || !p || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
+      const fig = p.both ? msg.fig : p.fig;
+      if (!(fig === 0 || fig === 1) || !E.setStance(this.match, ph === 'tag' ? this.battle : null, p.district, fig, msg.s)) client.send('rejected', { type: 'stance' });
+    });
     // Tag: Taktik für die eigene Figur ({ fig, k: 'retreat' | 'special' }), je Figur und Tag einmal (prüft die Engine)
     this.onMessage('cmd', (client, msg) => {
       const p = this.state.players.get(client.sessionId);

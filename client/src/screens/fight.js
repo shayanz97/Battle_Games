@@ -26,7 +26,17 @@ function tactics(p) {
   const row = f => {
     const i = +f.k.slice(-1), ab = E.CARD[f.id].ab, sp = ab ? abilityText(ab, C)[0] : t('fight.rage');
     const btn = (k, label) => `<button class="small ${used[f.k + k] ? 'on' : ''}" data-a="cmd" data-fig="${i}" data-v="${k}" ${used[f.k + k] ? 'disabled' : ''}>${label}</button>`;
-    return `<div class="tactic"><b>${esc(cardName(f.id, f.name))}</b> ${btn('retreat', t('fight.retreat'))} ${btn('special', t('fight.special', { name: esc(sp) }))}</div>`;
+    const cur = (S.stance || {})[f.k] || stanceOf(f.k);
+    const st = s => `<button class="small ${cur === s ? 'on-stance' : ''}" data-a="stance" data-fig="${i}" data-v="${s}">${t('fight.stance.' + s)}</button>`;
+    return `<div class="tactic"><b>${esc(cardName(f.id, f.name))}</b> ${btn('retreat', t('fight.retreat'))} ${btn('special', t('fight.special', { name: esc(sp) }))}
+      <div class="seg stance">${['attack', 'cover', 'revenge'].map(st).join('')}</div></div>`;
   };
-  return `${tip('taktik', t('fight.tipTactic', { sec: R.sec, pct: Math.round((1 - R.dmg) * 100) + ' %' }))}${mine.map(row).join('')}`;
+  const T = C.team;
+  return `${tip('haltung', t('fight.tipStance', { share: Math.round(T.coverShare * 100) + ' %', focus: Math.round((T.focus - 1) * 100) + ' %' }), p.both || !!d.figs.find(f => f.d === p.district && f.k !== p.district + p.fig))}${tip('taktik', t('fight.tipTactic', { sec: R.sec, pct: Math.round((1 - R.dmg) * 100) + ' %' }))}${mine.map(row).join('')}`;
+}
+
+// Haltung einer eigenen Figur laut letztem Board (Standard: Angriff)
+function stanceOf(k) {
+  const x = S.board && S.board.districts.find(y => k.startsWith(y.d)), f = x && x.figs.find(g => g.k === k);
+  return (f && f.stance) || 'attack';
 }
