@@ -49,6 +49,7 @@ export default {
   'log.verrat': 'Tag {day}: {from} verrät {to}.',
   'log.superGun': 'Tag {day}: {card} ({d}) holt die Super Gun (+{bonus} Schaden).',
   'log.kauf': 'Tag {day}: {d} kauft {item} (noch {left} im Vorrat).',
+  'log.geschenk': 'Nacht {day}: {from} schenkt {to} {n} Gunst.',
   'log.rettung': 'Nacht {day}: {card} ({d}) wird vom Partner gerettet.',
   'log.airdrop': 'Nacht {day}: Ein Airdrop rettet {card} ({d}).',
   'log.superGunDrop': 'Tag {day}: Die Super Gun von {card} liegt jetzt in der Arena.',
@@ -131,7 +132,7 @@ export default {
   'fight.tipTactic': 'Jede Figur hat pro Tag einen Rückzug ({sec} s an den eigenen Rand, {pct} weniger Schaden, greift nicht an) und ein Spezial (verstärkte Fähigkeit, ohne Fähigkeit: nächster Treffer doppelt). Tippst du nicht, passiert nichts.',
   'fx.spezial': 'Spezial!', 'fx.rueckzug': 'Rückzug!',
   'fight.mine': 'deine Figur', 'fight.mineSolo': 'deine Figuren',
-  'fight.ally': 'Bündnis mit {chip}', 'fight.betray': 'Verrat!',
+  'fight.ally': 'Bündnis mit {chip}', 'fight.betray': 'Verrat!', 'fight.betrayPlanned': 'Geplanter Verrat!',
 
   // Bilanz
   'bilanz.title': 'Bilanz Tag {n}',
@@ -161,7 +162,10 @@ export default {
   'night.mentorBtn': 'Mentor hilft: +{pct} Heilung (noch {n}×)',
   'night.tipMentor': 'Der Mentor verstärkt eine Heilung. Ihr könnt ihn in diesem Match noch {n}× einsetzen.',
   'night.mark': 'Ziel-Distrikt morgen',
-  'night.tipAlly': 'Bietet einem Distrikt ein Bündnis für den nächsten Tag an. Wer es im Kampf bricht (Verrat), verliert die Hälfte seiner Gunst.',
+  'night.tipAlly': 'Bietet einem Distrikt ein Bündnis für den nächsten Tag an. Beide legen Gunst als Pfand ein. Wer es im Kampf bricht (Verrat), verliert die Hälfte seiner Gunst und sein Pfand an den Verratenen.',
+  'night.giftAlly': 'Gunst an {d} schenken', 'night.planBetray': 'Verrat für morgen planen (geheim, +{mul})', 'night.watch': 'Wachsam sein ({n} Gunst)',
+  'night.yes': 'ja', 'night.no': 'nein',
+  'night.tipPlan': 'Geplanter Verrat: Dein Verbündeter sieht nichts. Drückst du morgen im Kampf „Verrat“, machst du {sec} s lang +{mul} Schaden gegen ihn (spontan nur +{spont}). Ist er wachsam ({cost} Gunst), bleibt nur +{watched}. Bei jedem Bündnis legt jeder {pledge} Gunst Pfand ein; wer verrät, verliert es an den anderen.',
   'night.allyOffer': 'Bündnis anbieten', 'night.locked': 'Nach eurem Verrat seid ihr noch gesperrt.',
   'night.offers': 'Angebote an euch', 'night.accept': '{d} ({name}) annehmen',
   'night.partner': 'Partner: {name}', 'night.secondFig': 'Zweite Figur', 'night.bot': 'Diese Figur steuert ein Bot.',

@@ -38,7 +38,7 @@ function feedback(data) {
 // Einstieg: Hinweis-Kennung → Schritt der Freischalt-Leiter (Skill onboarding-ladder)
 const TUTORIAL = {
   auswahl: 1, tag: 1, bilanz: 1, betreuer: 1,
-  taktik: 1, vorbereitung: 2, heilen: 2, kritisch: 3, retten: 3, gong: 3, mentor: 4, buendnis: 5, geschenk: 6, klassisch: 7,
+  taktik: 1, vorbereitung: 2, heilen: 2, kritisch: 3, retten: 3, gong: 3, mentor: 4, buendnis: 5, verratplan: 5, geschenk: 6, klassisch: 7,
 };
 const FEEDBACK_MAX = 1000;
 const FEEDBACK_PER_PLAYER = 5;

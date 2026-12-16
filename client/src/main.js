@@ -83,14 +83,14 @@ function newDraft(b) {
   S.draft = {
     day: b.day, target: sg.target ?? -1, act: sg.act ? sg.act[p.fig] || 'skill' : 'skill',
     acts: { 0: (sg.act && sg.act[0]) || 'skill', 1: (sg.act && sg.act[1]) || 'skill' }, // Einzelspieler: beide Figuren
-    mentor: false, mark: sg.mark ?? null, allyOffer: null, allyAccept: null,
+    mentor: false, mark: sg.mark ?? null, allyOffer: null, allyAccept: null, giftAlly: 0, planBetray: false, watch: false,
   };
   S.sent = false; S.partner = null; S.allyOffers = [];
 }
 // Käufe im Entwurf: 'heal' oder 'weapon'/'food' (eigene Figur), im Einzelspieler 'weapon:0', 'food:1' usw.
 function orders() {
   const d = S.draft, fig = me().fig, solo = both();
-  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
+  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept, giftAlly: d.giftAlly || 0, planBetray: !!d.planBetray, watch: !!d.watch };
 }
 // Einzelspieler: beide Karten und Training schicken
 function sendPicks(ready) {
@@ -128,8 +128,11 @@ const actions = {
   mark: el => setDraft({ mark: el.dataset.v || null }),
   allyOffer: el => setDraft({ allyOffer: el.dataset.v || null }),
   allyAccept: el => setDraft({ allyAccept: S.draft.allyAccept === el.dataset.v ? null : el.dataset.v }),
+  giftAlly: el => setDraft({ giftAlly: +el.dataset.v }),
+  planBetray: () => setDraft({ planBetray: !S.draft.planBetray }),
+  watch: () => setDraft({ watch: !S.draft.watch }),
   suggest: () => { newDraft(S.board); render(); },
-  agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
+  agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept, giftAlly: o.giftAlly || 0, planBetray: !!o.planBetray }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
   shop: el => S.room.send('buy', { i: +el.dataset.fig, k: el.dataset.v }),

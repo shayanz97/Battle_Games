@@ -132,7 +132,7 @@ export default {
   'fight.tipTactic': 'Each figure has one retreat per day ({sec} s to your own edge, {pct} less damage, no attacks) and one special (boosted ability; without an ability: next hit deals double). If you do not tap, nothing happens.',
   'fx.spezial': 'Special!', 'fx.rueckzug': 'Retreat!',
   'fight.mine': 'your figure', 'fight.mineSolo': 'your figures',
-  'fight.ally': 'Alliance with {chip}', 'fight.betray': 'Betray!',
+  'fight.ally': 'Alliance with {chip}', 'fight.betray': 'Betray!', 'fight.betrayPlanned': 'Planned betrayal!',
 
   // Results
   'bilanz.title': 'Results day {n}',
@@ -162,7 +162,10 @@ export default {
   'night.mentorBtn': 'Mentor helps: +{pct} healing ({n}× left)',
   'night.tipMentor': 'The mentor boosts one healing. You can use the mentor {n}× more this match.',
   'night.mark': 'Target district tomorrow',
-  'night.tipAlly': 'Offer a district an alliance for the next day. Whoever breaks it in battle (betrayal) loses half of their favor.',
+  'night.tipAlly': 'Offer a district an alliance for the next day. Both put up Favor as a pledge. Whoever breaks it in battle (betrayal) loses half of their Favor and their pledge to the betrayed.',
+  'night.giftAlly': 'Give Favor to {d}', 'night.planBetray': 'Plan a betrayal for tomorrow (secret, +{mul})', 'night.watch': 'Stay watchful ({n} Favor)',
+  'night.yes': 'yes', 'night.no': 'no',
+  'night.tipPlan': 'Planned betrayal: your ally sees nothing. If you press “Betray” in tomorrow’s battle, you deal +{mul} damage to them for {sec} s (spontaneous only +{spont}). If they are watchful ({cost} Favor), only +{watched}. With every alliance each side puts up {pledge} Favor as a pledge; the betrayer loses it to the other.',
   'night.allyOffer': 'Offer alliance', 'night.locked': 'After your betrayal you are still locked out.',
   'night.offers': 'Offers to you', 'night.accept': 'Accept {d} ({name})',
   'night.partner': 'Partner: {name}', 'night.secondFig': 'Second figure', 'night.bot': 'A bot controls this figure.',

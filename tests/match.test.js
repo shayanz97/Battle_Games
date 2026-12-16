@@ -246,7 +246,7 @@ test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündni
   const fig0 = rooms[0].state.players.get(ids[0]).fig;
   rooms[0].send('orders', { target: 1, mark: other, allyOffer: other, act: { [fig0]: 'rest' } });
   await wait(200);
-  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, act: 'rest' });
+  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, giftAlly: 0, planBetray: false, act: 'rest' });
   assert.strictEqual(rooms[0].log.partner.length, 0);
   for (const i of [2, 3]) assert.deepStrictEqual(rooms[i].log.ally[0], { from: rooms[0].state.players.get(ids[0]).district, name: 'S1' });
   assert.strictEqual(rooms[1].log.ally.length, 0);

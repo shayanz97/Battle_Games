@@ -36,6 +36,10 @@ function cleanOrders(m, d, fig, msg) {
   if (msg.mark === null || otherAlive(m, d, msg.mark)) o.mark = msg.mark; // sonst: keine Meinung zum Ziel-Distrikt
   if (otherAlive(m, d, msg.allyOffer)) o.allyOffer = msg.allyOffer;
   if (otherAlive(m, d, msg.allyAccept)) o.allyAccept = msg.allyAccept;
+  // Zwischen den Distrikten: Gunst an den Verbündeten (ganze Zahl bis giftMax), Verrat planen, wachsam
+  if (Number.isInteger(msg.giftAlly) && msg.giftAlly > 0 && msg.giftAlly <= E.CFG.betrayal.giftMax) o.giftAlly = msg.giftAlly;
+  if (msg.planBetray === true) o.planBetray = true;
+  if (msg.watch === true) o.watch = true;
   if (Array.isArray(msg.rush)) { const r = figs.filter(f => msg.rush.includes(f)); if (r.length) o.rush = r; }
   return o;
 }

@@ -41,6 +41,15 @@ const CFG = {
   quickFinaleDay: 4,
   rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
   gunstKo: 2,
+  // Zwischen den Distrikten (Jason, 14.12.)
+  betrayal: {
+    spont: { mul: 1.5, sec: 3 },   // spontaner Verrat im Kampf: × mul Schaden gegen den alten Partner für sec s
+    planned: { mul: 1.75, sec: 5 }, // nachts geplant (der Partner sieht es nicht)
+    watched: 1.1,                  // war der Verratene „wachsam“, gilt nur dieser Faktor
+    watchCost: 2,                  // Gunst für „wachsam“
+    pledge: 3,                     // Pfand beim Bündnis: jeder legt so viel Gunst ein; wer verrät, verliert es an den Verratenen
+    giftMax: 5,                    // so viel Gunst darf man pro Nacht dem Verbündeten schenken
+  },
   // Taktik im Kampf (Jason, 14.12.): je Figur und Tag einmal Rückzug und einmal Spezial
   tactic: {
     retreat: { sec: 5, dmg: 0.5 },   // Rückzug: läuft zum eigenen Rand, nimmt × dmg Schaden, greift nicht an
@@ -247,9 +256,7 @@ function setupDay(m) {
     if (x.ally && !x.isHuman) {
       const p = m.districts.find(y => y.d === x.ally);
       if (p && p.alive && p.figs.some(f => f.state === 'aktiv' && pct(f) < 0.25) && rng() < 0.4 && !finale) {
-        b.betray.push({ from: x.d, to: p.d, until: 3 });
-        x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-        m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
+        breakAlly(m, b, x, p, 0);
       }
     }
   });
@@ -335,7 +342,7 @@ function stepDay(m, b) {
       let dmg = f.atkDay * (1 - t.arm) * (aliveDistricts(m).length === 2 ? 1 + CFG.endgameRamp * m.twoLeftSince : 1);
       const hunt = aliveDistricts(m).filter(y => y.mark === t.d).length >= 2 && m.districts.find(y => y.d === f.d).mark === t.d;
       if (hunt) dmg *= 1.1;
-      if (b.betray.some(v => v.from === f.d && v.to === t.d && b.t <= v.until)) dmg *= 1.5;
+      const bv = b.betray.find(v => v.from === f.d && v.to === t.d && b.t <= v.until); if (bv) dmg *= bv.mul;
       // Spezial, das auf den nächsten Treffer wartet
       const sp2 = f.spec, X = CFG.tactic.special; f.spec = null;
       if (sp2 === 'rage') dmg *= X.rage;
@@ -550,7 +557,14 @@ function applyOrders(m, x, o, alive) {
   if (target) { target.hp += gain; m.healTotal = (m.healTotal || 0) + gain; }
   (o.rush || []).forEach(i => { const f = x.figs[i]; if (f && f.state === 'aktiv' && m.weapon && !m.weapon.holder) f.prep.rush = true; });
   if (x.isHuman && o.mark !== undefined) x.mark = o.mark;
-  return { target, healed: gain };
+  // Zwischen den Distrikten: Gunst an den heutigen Verbündeten, Verrat für morgen planen, wachsam sein
+  const T = CFG.betrayal, ally = x.ally && m.districts.find(y => y.d === x.ally && y.alive);
+  const g = Math.min(T.giftMax, x.gunst, Math.max(0, Math.floor(+o.giftAlly || 0)));
+  let gave = 0;
+  if (ally && g > 0) { x.gunst -= g; ally.gunst += g; gave = g; m.log.push({ k: 'geschenk', day: m.day, from: x.d, to: ally.d, n: g }); }
+  if (o.planBetray) x.plan = true;
+  if (o.watch && x.gunst >= T.watchCost) { x.gunst -= T.watchCost; x.watch = true; }
+  return { target, healed: gain, gave };
 }
 // Nacht: Airdrop, Befehle aller Distrikte, Bündnisse für morgen.
 // ordersBy: { Distrikt: Befehle } für menschliche Spieler; alle anderen spielen Bots.
@@ -562,6 +576,8 @@ function night(m, ordersBy = {}) {
     const needy = alive.filter(x => x.figs.some(f => f.state === 'kritisch' || (f.state === 'aktiv' && pct(f) <= CFG.exhausted)));
     if (needy.length) { chute = needy.sort((a, c) => lifeSum(a) - lifeSum(c))[0]; m.parachute = true; }
   }
+  // Bündnis ohne Verrat überstanden: Pfand zurück. Pläne und „wachsam“ gelten nur einen Tag.
+  alive.forEach(x => { x.gunst += x.pledge || 0; x.pledge = 0; x.plan = false; x.watch = false; });
   for (const x of alive) {
     x.figs.forEach(f => { f.prep = {}; });
     if (chute === x) {
@@ -588,7 +604,10 @@ function night(m, ordersBy = {}) {
     alive.forEach(x => { x.ally = null; });
     const hum = alive.filter(x => x.isHuman && ordersBy[x.d] && x.lock === 0);
     const free = y => y && !y.ally && y.lock === 0;
-    const pair = (a, t) => { a.ally = t.d; t.ally = a.d; };
+    const pair = (a, t) => {
+      a.ally = t.d; t.ally = a.d;
+      for (const y of [a, t]) { y.pledge = Math.min(CFG.betrayal.pledge, y.gunst); y.gunst -= y.pledge; }
+    };
     // Mensch an Mensch: gilt, wenn beide sich gegenseitig anbieten oder der andere das Angebot annimmt
     hum.forEach(a => {
       const o = ordersBy[a.d], t = alive.find(y => y.d === o.allyOffer);
@@ -605,18 +624,24 @@ function night(m, ordersBy = {}) {
       if (weakHalf || rng() < 0.4) { pair(a, t); res.allyBy[a.d] = res.allyAccepted = true; } else res.allyBy[a.d] = res.allyAccepted = false;
     });
     const weak = alive.filter(x => !x.ally && x.lock === 0 && !x.isHuman).sort((a, c) => lifeSum(a) - lifeSum(c)).slice(0, 2);
-    if (weak.length === 2) { weak[0].ally = weak[1].d; weak[1].ally = weak[0].d; }
+    if (weak.length === 2) pair(weak[0], weak[1]);
   } else alive.forEach(x => { x.ally = null; });
   return res;
 }
 // Verrat am Tag: Bündnis endet sofort, 3 Sekunden +50 % Schaden gegen den alten Partner
 function betray(m, b, d) {
   const x = m.districts.find(y => y.d === d); if (!x || !x.ally) return false;
-  const p = m.districts.find(y => y.d === x.ally);
-  b.betray.push({ from: x.d, to: p.d, until: b.t + 3 });
-  x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-  m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
+  breakAlly(m, b, x, m.districts.find(y => y.d === x.ally), b.t);
   return true;
+}
+// Verrat ausführen: Bonus (geplant/spontan, abgeschwächt bei „wachsam“), halbe Gunst, Sperre, Pfand an den Verratenen
+function breakAlly(m, b, x, p, t0) {
+  const T = CFG.betrayal, kind = x.plan ? T.planned : T.spont, mul = p.watch ? T.watched : kind.mul;
+  b.betray.push({ from: x.d, to: p.d, until: t0 + kind.sec, mul });
+  x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
+  const pledge = (x.pledge || 0) + (p.pledge || 0); p.gunst += pledge; x.pledge = 0; p.pledge = 0;
+  m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d, planned: !!x.plan, watched: !!p.watch, pledge });
+  x.plan = false;
 }
 // Mehrspieler: Befehle der Spieler eines Distrikts zu einem Befehl für night() zusammenführen.
 // Jeder Spieler steuert nur seine eigene Figur. Gemeinsame Entscheidungen (Heilziel, Ziel-Distrikt,
@@ -633,7 +658,8 @@ function mergeOrders(m, d, parts) {
   const own = (p, i) => i === p.fig;
   let target = agree('target');
   if (typeof target !== 'number' || !x.figs[target]) target = -1;
-  const o = { target, act: {}, mentor: false, mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
+  const o = { target, act: {}, mentor: false, mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null,
+    giftAlly: agree('giftAlly') || 0, planBetray: agree('planBetray') === true, watch: humans.some(p => p.o.watch === true) };
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
     if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a; }

@@ -61,6 +61,7 @@ export function nightView() {
       ${others.length >= 2 && can('buendnis') ? `${tip('buendnis', t('night.tipAlly'))}<h4>${t('night.allyOffer')}</h4>
         ${own.lock > 0 ? `<p class="hint">${t('night.locked')}</p>` : seg('allyOffer', noneOr(others.map(y => [y.d, esc(dname(y.d))])), d.allyOffer)}
         ${allyBoth ? vs(po, 'allyOffer', d.allyOffer, dn) : ''}` : ''}
+      ${can('buendnis') ? between(x, own, d, po, allyBoth, C) : ''}
       ${S.allyOffers.length && can('buendnis') ? `<h4>${t('night.offers')}</h4>${S.allyOffers.map(o => `<button class="toggle ${d.allyAccept === o.from ? 'on' : ''}" data-a="allyAccept" data-v="${o.from}">${t('night.accept', { d: esc(dname(o.from)), name: esc(o.name) })}</button>`).join('')}` : ''}
     </div>
 
@@ -86,4 +87,17 @@ export function guidedNight(b, x, part) {
   return `<section class="card night"><h2>${t('night.title', { n: b.day })}</h2>
     <p class="tip">${t('night.guided', { who })}</p>
     ${standings()}</section>`;
+}
+
+// Zwischen den Distrikten: Gunst an den heutigen Verbündeten, Verrat für morgen planen (geheim), wachsam sein
+function between(x, own, d, po, allyBoth, C) {
+  const T = C.betrayal, ally = x.ally, max = Math.min(T.giftMax, own.gunst);
+  const gift = ally ? `<h4>${t('night.giftAlly', { d: esc(dname(ally)) })}</h4>
+    ${seg('giftAlly', Array.from({ length: T.giftMax + 1 }, (_, n) => [n, String(n)]), d.giftAlly || 0, v => v > max)}
+    ${allyBoth ? vs(po, 'giftAlly', d.giftAlly || 0, v => String(v || 0)) : ''}` : '';
+  const plan = `${tip('verratplan', t('night.tipPlan', { mul: pct(T.planned.mul - 1), sec: T.planned.sec, spont: pct(T.spont.mul - 1), watched: pct(T.watched - 1), cost: T.watchCost, pledge: T.pledge }))}
+    <button class="toggle ${d.planBetray ? 'on' : ''}" data-a="planBetray">${d.planBetray ? '✓ ' : ''}${t('night.planBetray', { mul: pct(T.planned.mul - 1) })}</button>
+    ${allyBoth ? vs(po, 'planBetray', !!d.planBetray, v => (v ? t('night.yes') : t('night.no'))) : ''}
+    <button class="toggle ${d.watch ? 'on' : ''}" data-a="watch" ${own.gunst < T.watchCost && !d.watch ? 'disabled' : ''}>${d.watch ? '✓ ' : ''}${t('night.watch', { n: T.watchCost })}</button>`;
+  return gift + plan;
 }

@@ -47,7 +47,7 @@ function board(m, d, phase, extra = {}) {
   const x = m.districts.find(y => y.d === d);
   let own = null;
   if (x) {
-    own = { d: x.d, gunst: x.gunst, mentor: x.mentor, lock: x.lock, mark: x.mark, kaelte: x.kaelte, hunger: x.hunger, famine: !!x.famine };
+    own = { d: x.d, gunst: x.gunst, mentor: x.mentor, lock: x.lock, mark: x.mark, kaelte: x.kaelte, hunger: x.hunger, famine: !!x.famine, plan: !!x.plan, watch: !!x.watch, pledge: x.pledge || 0 };
     if (phase === 'vorbereitung' && x.alive) {
       // Preise (mit Sponsoren-Angeboten) und was jede eigene Figur heute schon gekauft hat
       own.prices = Object.fromEntries(Object.keys(E.CFG.gift).map(k => [k, E.priceFor(x, k)]));

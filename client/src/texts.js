@@ -72,7 +72,7 @@ export function logText(e, cardFallback = id => id) {
   const own = hasOwn('log.' + e.k), dn = d => (own ? districtName(d) : de['district.' + d] || d);
   return t('log.' + e.k, {
     day: e.day, from: dn(e.from), to: dn(e.to), d: dn(e.d),
-    item: e.item ? giftName(e.item) : '', left: e.left ?? '',
+    n: e.n ?? '', item: e.item ? giftName(e.item) : '', left: e.left ?? '',
     card: e.card ? (own ? cardName(e.card, cardFallback(e.card)) : cardFallback(e.card)) : '', bonus: e.bonus !== undefined ? (own ? pct(e.bonus) : Math.round(e.bonus * 100) + ' %') : '',
   });
 }

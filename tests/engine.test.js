@@ -249,3 +249,56 @@ test('Taktik: neuer Tag setzt die Knöpfe zurück, Bots nutzen sie selbst', () =
   b = E.setupDay(m);
   assert.ok(b.fs.every(f => !f.usedSpecial && !f.usedRetreat));
 });
+
+// Zwischen den Distrikten (Jason, 14.12.)
+function allied(seed) {
+  const m = toNight({ seed, humans: ['erz', 'sal'] }), e = dist(m, 'erz'), s = dist(m, 'sal');
+  e.gunst = s.gunst = 10;
+  E.night(m, { erz: { target: -1, act: {}, allyOffer: 'sal' }, sal: { target: -1, act: {}, allyAccept: 'erz' } });
+  E.morning(m);
+  return { m, e, s };
+}
+
+test('Pfand: beim Bündnis legt jeder Gunst ein, friedlich zurück', () => {
+  const { m, e, s } = allied(51), P = E.CFG.betrayal.pledge;
+  assert.strictEqual(e.ally, 'sal');
+  assert.strictEqual(e.pledge, P); assert.strictEqual(s.pledge, P);
+  assert.strictEqual(e.gunst, 10 - P);
+  const b = E.setupDay(m); E.runDay(m, b); E.scoreDay(m, b);
+  const g = e.gunst; E.night(m, {});
+  assert.ok(e.gunst >= g + P, 'Pfand zurück');
+  assert.strictEqual(e.pledge || 0, 0);
+});
+
+test('Verrat: Pfand geht an den Verratenen; geplant stärker, wachsam schwächer', () => {
+  const T = E.CFG.betrayal;
+  for (const [plan, watch, mul] of [[false, false, T.spont.mul], [true, false, T.planned.mul], [true, true, T.watched]]) {
+    const { m, e, s } = allied(52);
+    e.plan = plan; s.watch = watch;
+    const b = E.setupDay(m), sg = s.gunst;
+    assert.ok(E.betray(m, b, 'erz'));
+    const v = b.betray[0];
+    assert.strictEqual(v.mul, mul);
+    assert.strictEqual(v.until, (plan ? T.planned.sec : T.spont.sec));
+    assert.strictEqual(s.gunst, sg + 2 * T.pledge, 'beide Pfänder an den Verratenen');
+    assert.strictEqual(e.ally, null);
+  }
+});
+
+test('Gunst an den Verbündeten schenken, höchstens giftMax', () => {
+  const { m, e, s } = allied(53);
+  const b = E.setupDay(m); E.runDay(m, b); E.scoreDay(m, b);
+  e.gunst = 20; const sg = s.gunst;
+  E.night(m, { erz: { target: -1, act: {}, giftAlly: 99 } });
+  assert.strictEqual(s.gunst, sg + E.CFG.betrayal.pledge + E.CFG.betrayal.giftMax, 'Pfand zurück + Geschenk');
+  assert.ok(m.log.some(x => x.k === 'geschenk' && x.n === E.CFG.betrayal.giftMax));
+});
+
+test('Wachsam kostet Gunst; Plan und Wachsam gelten nur einen Tag', () => {
+  const m = toNight({ seed: 54, humans: ['erz'] }), e = dist(m, 'erz'); e.gunst = 10;
+  E.night(m, { erz: { target: -1, act: {}, watch: true, planBetray: true } });
+  assert.strictEqual(e.watch, true); assert.strictEqual(e.plan, true);
+  assert.strictEqual(e.gunst, 10 - E.CFG.betrayal.watchCost);
+  E.morning(m); const b = E.setupDay(m); E.runDay(m, b); E.scoreDay(m, b); E.night(m, {});
+  assert.strictEqual(e.watch, false); assert.strictEqual(e.plan, false);
+});

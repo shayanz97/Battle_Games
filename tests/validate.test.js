@@ -83,3 +83,11 @@ test('cleanOrders mit beiden Figuren (Einzelspieler): Aktionen für beide', () =
   assert.deepStrictEqual(o.act, { 0: 'skill', 1: 'rest' });
   assert.ok(!('buy' in o));
 });
+
+test('cleanOrders: Geschenk an Verbündeten, Verratsplan und wachsam', () => {
+  const m = toNight(), max = E.CFG.betrayal.giftMax;
+  const o = cleanOrders(m, 'erz', 0, { giftAlly: max, planBetray: true, watch: true });
+  assert.strictEqual(o.giftAlly, max); assert.strictEqual(o.planBetray, true); assert.strictEqual(o.watch, true);
+  for (const g of [max + 1, -1, 1.5, '3']) assert.ok(!('giftAlly' in cleanOrders(m, 'erz', 0, { giftAlly: g })), String(g));
+  assert.ok(!('planBetray' in cleanOrders(m, 'erz', 0, { planBetray: 'ja' })));
+});

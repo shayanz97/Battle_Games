@@ -82,3 +82,17 @@ Start mit 10 Gunst, Training kostet 5 Gunst (statt eines Mentor-Einsatzes). Vor 
 | max Minuten | 21.3 | 29.9 | 7.4 | 8.4 |
 
 Erste gefallene Figur (1000 Seeds): Schnell Tag 2,9, Klassisch Tag 6,9. Minuten sind Obergrenzen (jede Vorbereitung und Nacht endet früher, wenn alle fertig sind). Der Klassisch-Modus ist damit deutlich länger als früher; Jason entscheidet nach Testrunde 2.
+
+## 2026-12-16 – Pfand, geheimer Verrat, wachsam, Geschenke an Verbündete
+
+Bündnis: jeder legt 3 Gunst Pfand ein, friedlich zurück, beim Verrat an den Verratenen. Verrat geplant +75 % für 5 s, spontan +50 % für 3 s, gegen „wachsam“ (2 Gunst) nur +10 %. Nachts bis 5 Gunst an den Verbündeten. Bots planen nicht, sind nicht wachsam und schenken nichts; die Messung zeigt nur den Pfand.
+
+| | Klassisch vorher | Klassisch nachher | Schnell vorher | Schnell nachher |
+|---|---|---|---|---|
+| Erzhafen | 23.8 % | 25.8 % | 23.7 % | 24.2 % |
+| Grünwald | 20.9 % | 20.9 % | 27.6 % | 29.4 % |
+| Salzküste | 27.9 % | 25.9 % | 26.8 % | 24.6 % |
+| Funkenwerk | 27.5 % | 27.5 % | 21.9 % | 21.9 % |
+| Ø Tage | 9.4 | 9.4 | 4.0 | 4.0 |
+| Ø Minuten | 15.0 | 15.0 | 7.5 | 7.5 |
+| max Minuten | 29.9 | 26.9 | 8.4 | 8.4 |

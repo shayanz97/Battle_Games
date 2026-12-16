@@ -14,7 +14,7 @@ export function tagSide() {
     <p class="banner">${d.finale ? t('fight.finale') : ''}${esc(ev)}${d.event && d.event.target ? t('fight.hits', { chip: chip(d.event.target) }) : ''}</p>
     <p class="legend">${t(view.arena && view.arena.is3d ? 'fight.legend3d' : 'fight.legend2d', { mine })}</p>
     ${tactics(p)}
-    ${ally ? `<p>${t('fight.ally', { chip: chip(ally) })}</p>${can('buendnis') ? `<button class="danger" data-a="betray">${t('fight.betray')}</button>` : ''}` : ''}`;
+    ${ally ? `<p>${t('fight.ally', { chip: chip(ally) })}</p>${can('buendnis') ? `<button class="danger" data-a="betray">${t(S.board && S.board.own && S.board.own.plan ? 'fight.betrayPlanned' : 'fight.betray')}</button>` : ''}` : ''}`;
 }
 
 // Taktik-Knöpfe: je eigene Figur einmal pro Tag Rückzug und Spezial
