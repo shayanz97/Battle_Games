@@ -124,6 +124,9 @@ export default {
   'fight.finale': 'Finale! ', 'fight.hits': ' – trifft {chip}',
   'fight.legend3d': 'Säule mit Schild: Nahkampf · Spitze mit Bogen: Fernkampf · weißer Ring: {mine}',
   'fight.legend2d': '● Nahkampf ▲ Fernkampf · weiß umrandet: {mine}',
+  'fight.retreat': 'Rückzug', 'fight.special': 'Spezial: {name}', 'fight.rage': 'Wutschlag',
+  'fight.tipTactic': 'Jede Figur hat pro Tag einen Rückzug ({sec} s an den eigenen Rand, {pct} weniger Schaden, greift nicht an) und ein Spezial (verstärkte Fähigkeit, ohne Fähigkeit: nächster Treffer doppelt). Tippst du nicht, passiert nichts.',
+  'fx.spezial': 'Spezial!', 'fx.rueckzug': 'Rückzug!',
   'fight.mine': 'deine Figur', 'fight.mineSolo': 'deine Figuren',
   'fight.ally': 'Bündnis mit {chip}', 'fight.betray': 'Verrat!',
 

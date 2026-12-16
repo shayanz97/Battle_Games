@@ -5,7 +5,7 @@ import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
 import { S, esc, st, me, both, view, reset } from './state.js';
-import { t, setLang } from './i18n.js';
+import { t, has, setLang } from './i18n.js';
 import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
@@ -55,11 +55,11 @@ function attach(room) {
     render();
   });
   room.onMessage('day', d => {
-    S.day = d; S.partner = null; S.allyOffers = [];
+    S.day = d; S.partner = null; S.allyOffers = []; S.used = {};
     const p = me(); if (view.arena) view.arena.setDay(d, p && p.district + p.fig);
     render();
   });
-  room.onMessage('snap', s => { if (view.arena) view.arena.push(s); liveHp(s); });
+  room.onMessage('snap', s => { (s.fx || []).forEach(e => { if (e.k === 'txt' && has('fx.' + e.v)) e.v = t('fx.' + e.v); }); if (view.arena) view.arena.push(s); liveHp(s); });
   room.onMessage('partnerOrders', o => { S.partner = o; render(); });
   room.onMessage('allyOffer', o => { if (!S.allyOffers.some(a => a.from === o.from)) S.allyOffers.push(o); render(); });
   room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
@@ -132,6 +132,7 @@ const actions = {
   suggest: () => { newDraft(S.board); render(); },
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
+  cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
   betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
   lang: el => { setLang(el.dataset.v); render(); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },

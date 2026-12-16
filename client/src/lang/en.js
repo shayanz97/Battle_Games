@@ -126,6 +126,9 @@ export default {
   'fight.finale': 'Finale! ', 'fight.hits': ' – hits {chip}',
   'fight.legend3d': 'Pillar with shield: melee · spike with bow: ranged · white ring: {mine}',
   'fight.legend2d': '● melee ▲ ranged · white outline: {mine}',
+  'fight.retreat': 'Retreat', 'fight.special': 'Special: {name}', 'fight.rage': 'Rage Strike',
+  'fight.tipTactic': 'Each figure has one retreat per day ({sec} s to your own edge, {pct} less damage, no attacks) and one special (boosted ability; without an ability: next hit deals double). If you do not tap, nothing happens.',
+  'fx.spezial': 'Special!', 'fx.rueckzug': 'Retreat!',
   'fight.mine': 'your figure', 'fight.mineSolo': 'your figures',
   'fight.ally': 'Alliance with {chip}', 'fight.betray': 'Betray!',
 

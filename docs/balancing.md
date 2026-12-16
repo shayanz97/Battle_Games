@@ -48,3 +48,21 @@ Kritische Figur kann nachts vom Partner gerettet werden (15 % Leben, einmal pro 
 | max Minuten | 14.8 | 16.1 | 7.4 | 7.4 |
 
 Erste gefallene Figur (1000 Seeds): Schnell Tag 2,3 → 2,8, Klassisch 4,3 → 5,3.
+
+## 2026-12-16 – Taktik im Kampf (Rückzug, Spezial)
+
+Je Figur und Tag einmal Rückzug (5 s, halber Schaden, keine Angriffe) und einmal Spezial (Werte in `CFG.tactic`). Bots drücken selbst: Rückzug unter 25 % Leben, solange noch mehr als ein gegnerischer Distrikt kämpft; Spezial beim nächsten Angriff, Schild unter 60 %, Betäuben/Falle wenn ein Gegner nah ist. Figuren im Rückzug werden nur angegriffen, wenn sie schon in Reichweite sind.
+
+Erste Messung ohne Ausgleich (Klassisch): Grünwald 14,7 %, Funkenwerk 35,3 %, max 30 Tage (Schild-Spezial mit 20 % zog Duelle endlos). Darum Schild-Spezial 10 %, Grünwald-Karten Leben und Angriff × 1,06, Funkenwerk-Karten × 0,96.
+
+| | Klassisch vorher | Klassisch nachher | Schnell vorher | Schnell nachher |
+|---|---|---|---|---|
+| Erzhafen | 23.1 % | 24.4 % | 25.3 % | 24.3 % |
+| Grünwald | 23.4 % | 22.8 % | 24.6 % | 26.2 % |
+| Salzküste | 25.3 % | 23.4 % | 24.9 % | 26.7 % |
+| Funkenwerk | 28.2 % | 29.4 % | 25.3 % | 22.8 % |
+| Ø Tage | 7.7 | 8.7 | 4.0 | 4.0 |
+| Ø Minuten | 10.5 | 11.9 | 6.1 | 6.3 |
+| max Minuten | 16.1 | 21.3 | 7.4 | 7.4 |
+
+Funkenwerk liegt im Klassisch-Modus knapp unter der 30-%-Grenze. Die Messung zeigt nur Bots; echte Spieler drücken die Knöpfe anders.

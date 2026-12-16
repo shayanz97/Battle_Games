@@ -17,11 +17,11 @@ function makeRng(seed) {
 const CFG = {
   // Angriff 14.12.2026 um 25 % gesenkt (vorher N 18, F 15): Figuren sollen länger leben (Jasons Wahl)
   base: { N: { hp: 1000, atk: 13.5, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 11.25, as: 0.8, arm: 0, range: 3.5 } },
-  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff)
+  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe
   mod: { e1:{hp:1.015,atk:0.95}, e2:{hp:1.115,atk:1.05}, e3:{hp:1.115,atk:1.05}, e4:{hp:1.115,atk:1.05}, e5:{hp:1.115,atk:1.2}, e6:{hp:1.215,atk:1.35}, e7:{hp:1.115,atk:1.05}, e8:{hp:1.265,atk:1.05},
-         g1:{atk:1.3,hp:1.12}, g2:{atk:1.3,hp:1.12}, g3:{atk:1.15,hp:1.0}, g4:{atk:1.3,hp:1.2}, g5:{atk:1.3,hp:1.08}, g6:{atk:1.3,hp:1.08}, g7:{atk:1.3,hp:1.08}, g8:{atk:1.3,hp:1.08},
+         g1:{atk:1.378,hp:1.187}, g2:{atk:1.378,hp:1.187}, g3:{atk:1.219,hp:1.06}, g4:{atk:1.378,hp:1.272}, g5:{atk:1.378,hp:1.145}, g6:{atk:1.378,hp:1.145}, g7:{atk:1.378,hp:1.145}, g8:{atk:1.378,hp:1.145},
          s1:{hp:0.9}, s2:{hp:1.05,atk:1.15}, s3:{hp:0.82}, s4:{hp:1.05}, s5:{hp:0.95,atk:1.0}, s6:{hp:1.0,atk:1.8}, s7:{hp:1.0,atk:1.3}, s8:{hp:0.95},
-         f1:{hp:0.95,atk:0.885}, f2:{hp:0.85,atk:0.965}, f3:{hp:1.15,atk:1.335}, f4:{hp:1.05,atk:1.085}, f5:{hp:0.95,atk:0.685}, f6:{hp:0.95,atk:0.965}, f7:{hp:0.95,atk:0.965}, f8:{hp:1.15,atk:0.965}, n5:{hp:1.1,atk:1.1} },
+         f1:{hp:0.912,atk:0.85}, f2:{hp:0.816,atk:0.926}, f3:{hp:1.104,atk:1.282}, f4:{hp:1.008,atk:1.042}, f5:{hp:0.912,atk:0.658}, f6:{hp:0.912,atk:0.926}, f7:{hp:0.912,atk:0.926}, f8:{hp:1.104,atk:0.926}, n5:{hp:1.1,atk:1.1} },
   tier: { G: 1.2, S: 1.0, B: 0.92 },
   quickHp: 0.7,
   speed: 1.5, dt: 0.1, dayLen: 20, radius: 5,
@@ -32,7 +32,22 @@ const CFG = {
   gift: { food: 4, weapon: 6, heal: 8 },
   quickFinaleDay: 4,
   rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
-  gunstKo: 2, // zusätzliche Gunst für jeden K.o. am Tag (Jason, 14.12.)
+  gunstKo: 2,
+  // Taktik im Kampf (Jason, 14.12.): je Figur und Tag einmal Rückzug und einmal Spezial
+  tactic: {
+    retreat: { sec: 5, dmg: 0.5 },   // Rückzug: läuft zum eigenen Rand, nimmt × dmg Schaden, greift nicht an
+    special: {                        // Spezial: verstärkte Kampffähigkeit, Karten ohne Fähigkeit bekommen „Wutschlag“
+      shield: 0.1,                    // sofort Schild mit diesem Anteil der max. Leben
+      cleave: 1.0,                    // nächster Schlag: Gegner nahe am Ziel bekommen vollen Schaden
+      slow: 4,                        // nächster Treffer verlangsamt so viele Sekunden
+      poison: 3,                      // nächster Treffer: so viele Giftladungen auf einmal
+      stun: 2,                        // sofort: nächster Gegner in Reichweite ist so viele Sekunden betäubt
+      trap: 2.5,                      // sofort: nächster Gegner (egal wo) ist so viele Sekunden betäubt
+      execute: { low: 0.3, hi: 2.5, lo: 1.5 }, // nächster Treffer: × hi gegen Ziele unter low Leben, sonst × lo
+      rage: 2,                        // Wutschlag: nächster Treffer × rage
+    },
+    bot: { retreatBelow: 0.25, shieldBelow: 0.6 }, // wann Bots (und Bot-Figuren) die Knöpfe drücken
+  }, // zusätzliche Gunst für jeden K.o. am Tag (Jason, 14.12.)
   nightSec: 45, // Länge der Nacht in Sekunden (Server-Timer und Matchdauer), 14.12.2026 von 30 auf 45
   edgeDps: 10, // Schaden pro Sekunde außerhalb des (schrumpfenden) Arena-Rands; Figuren laufen von selbst nach innen
   fuellhornBonus: 0.15, // Super Gun aus der Mitte: dauerhaft +15 % Schaden für den Träger
@@ -208,6 +223,7 @@ function setupDay(m) {
       if (f.prep.camo) f.camo = CFG.prep.camoSec;
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
+      f.retreat = 0; f.spec = null; f.usedRetreat = false; f.usedSpecial = false; f.auto = !x.isHuman;
       fs.push(f);
     });
   });
@@ -243,6 +259,7 @@ const nearest = (f, list) => list.reduce((a, c) => (dist(f, c) < dist(f, a) ? c 
 function hit(m, b, t, amount, src) {
   if (t.state !== 'aktiv' || amount <= 0) return;
   let a = amount;
+  if (t.retreat > 0) a *= CFG.tactic.retreat.dmg;
   if (t.shield > 0) { const s = Math.min(t.shield, a); t.shield -= s; a -= s; }
   t.hp -= a; t.stats.taken += amount; t.dmgDay += amount;
   if (b.vis && amount >= 3) b.fx.push({ k: 'num', x: t.x, y: t.y, v: Math.round(amount), d: t.d, t: 0.8, T: 0.8 });
@@ -263,6 +280,7 @@ function stepDay(m, b) {
     if (f.state !== 'aktiv') continue;
     if (f.camo > 0) f.camo -= dt;
     if (f.stun > 0) { f.stun -= dt; continue; }
+    if (f.retreat > 0) { f.retreat -= dt; retreatStep(m, b, f, dt); continue; }
     if (f.slow > 0) f.slow -= dt;
     const sp0 = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Zur Waffe laufen (Befehl aus der Nacht): Gegner werden ignoriert, bis die Waffe geholt ist
@@ -278,7 +296,8 @@ function stepDay(m, b) {
     }
     if (f.rush) f.rush = false;
     const ally = allyOf(m, f.d);
-    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally && g.camo <= 0);
+    // Figuren im Rückzug werden nur angegriffen, wenn sie schon in Reichweite sind (niemand jagt sie quer durch die Arena)
+    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally && g.camo <= 0 && (!(g.retreat > 0) || dist(f, g) <= f.range + 0.5));
     if (!en.length) continue;
     let t;
     const inRange = en.filter(g => dist(f, g) <= f.range + 0.5);
@@ -292,6 +311,7 @@ function stepDay(m, b) {
       const h = m.weapon && m.weapon.holder;
       if (!x.isHuman && h && en.includes(h) && dist(f, h) <= dist(f, n) * 1.5) t = h;
     }
+    if (f.auto) { autoTactic(m, b, f, t, en); if (f.retreat > 0) continue; }
     const d = dist(f, t), sp = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Bewegung: Liegt die Figur am oder hinter dem Rand, läuft sie zuerst nach innen, sonst zum Ziel
     const r = Math.hypot(f.x, f.y);
@@ -305,10 +325,16 @@ function stepDay(m, b) {
       const hunt = aliveDistricts(m).filter(y => y.mark === t.d).length >= 2 && m.districts.find(y => y.d === f.d).mark === t.d;
       if (hunt) dmg *= 1.1;
       if (b.betray.some(v => v.from === f.d && v.to === t.d && b.t <= v.until)) dmg *= 1.5;
+      // Spezial, das auf den nächsten Treffer wartet
+      const sp2 = f.spec, X = CFG.tactic.special; f.spec = null;
+      if (sp2 === 'rage') dmg *= X.rage;
+      if (sp2 === 'execute') dmg *= pct(t) < X.execute.low ? X.execute.hi : X.execute.lo;
+      if (sp2 && b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'spezial', d: f.d, t: 1.2, T: 1.2 });
       hit(m, b, t, dmg, f);
-      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * CFG.ab.cleave.share, f));
-      if (f.c.ab === 'slow') t.slow = CFG.ab.slow.sec;
-      if (f.c.ab === 'poison' && t.poison.length < CFG.ab.poison.max) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
+      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * (sp2 === 'cleave' ? X.cleave : CFG.ab.cleave.share), f));
+      if (f.c.ab === 'slow') t.slow = sp2 === 'slow' ? X.slow : CFG.ab.slow.sec;
+      if (f.c.ab === 'poison' && sp2 === 'poison') for (let k = 0; k < X.poison; k++) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
+      else if (f.c.ab === 'poison' && t.poison.length < CFG.ab.poison.max) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
     }
     if (f.c.ab === 'stun') { f.abT -= dt; if (f.abT <= 0) { f.abT = CFG.ab.stun.every; if (dist(f, t) <= f.range + CFG.ab.stun.reach) t.stun = Math.max(t.stun, CFG.ab.stun.sec); } }
   }
@@ -316,6 +342,47 @@ function stepDay(m, b) {
   const standing = new Set(b.fs.filter(f => f.state === 'aktiv').map(f => f.d));
   if (b.finale) { if (standing.size <= 1 || b.t >= 120) b.done = true; }
   else if (b.t >= CFG.dayLen || standing.size === 0) b.done = true;
+}
+// Taktik im Kampf: Befehl für eine Figur (Index i im Distrikt d). kind = 'retreat' | 'special'. Rückgabe: ausgeführt?
+function command(m, b, d, i, kind) {
+  const x = m.districts.find(y => y.d === d), f = x && x.figs[i];
+  if (!f || b.done || !b.fs.includes(f) || f.state !== 'aktiv') return false;
+  if (kind === 'retreat') {
+    if (f.usedRetreat) return false;
+    f.usedRetreat = true; f.retreat = CFG.tactic.retreat.sec; f.rush = false;
+    if (b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'rueckzug', d: f.d, t: 1.2, T: 1.2 });
+    return true;
+  }
+  if (kind === 'special') {
+    if (f.usedSpecial) return false;
+    f.usedSpecial = true;
+    const X = CFG.tactic.special, ab = f.c.ab, ally = allyOf(m, f.d);
+    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally);
+    if (ab === 'shield') f.shield += X.shield * f.maxHp;
+    else if (ab === 'stun' || ab === 'trap') {
+      const near = en.length ? nearest(f, en) : null;
+      if (near && (ab === 'trap' || dist(f, near) <= f.range + CFG.ab.stun.reach)) near.stun = Math.max(near.stun, X[ab]);
+    } else f.spec = ab === 'cleave' || ab === 'slow' || ab === 'poison' || ab === 'execute' ? ab : 'rage';
+    if (b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'spezial', d: f.d, t: 1.2, T: 1.2 });
+    return true;
+  }
+  return false;
+}
+// Rückzug: zum Startplatz des eigenen Distrikts am Rand laufen
+function retreatStep(m, b, f, dt) {
+  const x = m.districts.find(y => y.d === f.d), ang = (x.k * 90 + 45) * Math.PI / 180, r = Math.max(0.5, b.radius - 0.5);
+  const hx = Math.cos(ang) * r, hy = Math.sin(ang) * r, dd = Math.hypot(hx - f.x, hy - f.y);
+  if (dd > 0.05) { const mv = Math.min(dd, CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1) * dt); f.x += (hx - f.x) / dd * mv; f.y += (hy - f.y) / dd * mv; }
+}
+// Bots (und Figuren ohne Menschen) drücken die Knöpfe selbst
+function autoTactic(m, b, f, t, en) {
+  const B = CFG.tactic.bot, ab = f.c.ab, i = m.districts.find(y => y.d === f.d).figs.indexOf(f);
+  // Rückzug nur, solange noch mehr als ein gegnerischer Distrikt kämpft (sonst zieht er das Ende nur hinaus)
+  if (!f.usedRetreat && pct(f) < B.retreatBelow && new Set(en.map(g => g.d)).size > 1) command(m, b, f.d, i, 'retreat');
+  if (f.usedSpecial || f.retreat > 0) return;
+  if (ab === 'shield') { if (pct(f) < B.shieldBelow) command(m, b, f.d, i, 'special'); }
+  else if (ab === 'stun' || ab === 'trap') { if (dist(f, nearest(f, en)) <= f.range + CFG.ab.stun.reach) command(m, b, f.d, i, 'special'); }
+  else if (dist(f, t) <= f.range + 0.05 && f.cd <= 0) command(m, b, f.d, i, 'special');
 }
 function runDay(m, b) { while (!b.done) stepDay(m, b); return b; }
 
@@ -598,6 +665,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

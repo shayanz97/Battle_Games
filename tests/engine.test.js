@@ -180,3 +180,37 @@ test('K.o. bringt zusätzliche Gunst', () => {
   const votes = x.gunst - before.sal - res.sal - E.CFG.gunstKo;
   assert.ok(votes >= 1 && votes <= 3, 'Rest sind die Stimmen (1–3)');
 });
+
+// Taktik im Kampf (Jason, 14.12.)
+test('Taktik: Rückzug halbiert Schaden, nur einmal pro Tag, Figur greift nicht an', () => {
+  const m = E.newMatch({ seed: 31, humans: ['erz'] }), b = E.setupDay(m), f = dist(m, 'erz').figs[0];
+  assert.strictEqual(f.auto, false, 'Figur eines Menschen drückt nicht selbst');
+  assert.ok(E.command(m, b, 'erz', 0, 'retreat'));
+  assert.ok(!E.command(m, b, 'erz', 0, 'retreat'), 'zweimal geht nicht');
+  const dealt = f.stats.dealt;
+  for (let k = 0; k < 10; k++) E.stepDay(m, b);
+  assert.strictEqual(f.stats.dealt, dealt, 'greift im Rückzug nicht an');
+  // Gift-Tick als genau bekannter Schaden: 10 pro Sekunde, im Rückzug × dmg
+  Object.assign(f, { state: 'aktiv', hp: f.maxHp, shield: 0, retreat: 1, stun: 1, poison: [{ dps: 10, t: 1, src: null }] });
+  E.stepDay(m, b);
+  assert.ok(Math.abs((f.maxHp - f.hp) - 10 * E.CFG.dt * E.CFG.tactic.retreat.dmg) < 1e-6);
+});
+
+test('Taktik: Spezial einmal pro Tag; Schild sofort, Wutschlag beim nächsten Treffer', () => {
+  const m = E.newMatch({ seed: 32, humans: ['erz', 'gru', 'sal', 'fun'] }), b = E.setupDay(m);
+  const all = m.districts.flatMap(x => x.figs.map((f, i) => ({ x, f, i })));
+  const sh = all.find(o => o.f.c.ab === 'shield'), none = all.find(o => !o.f.c.ab);
+  if (sh) { const s0 = sh.f.shield; assert.ok(E.command(m, b, sh.x.d, sh.i, 'special')); assert.ok(Math.abs(sh.f.shield - s0 - E.CFG.tactic.special.shield * sh.f.maxHp) < 1e-6); }
+  if (none) { assert.ok(E.command(m, b, none.x.d, none.i, 'special')); assert.strictEqual(none.f.spec, 'rage'); assert.ok(!E.command(m, b, none.x.d, none.i, 'special')); }
+  assert.ok(sh || none);
+});
+
+test('Taktik: neuer Tag setzt die Knöpfe zurück, Bots nutzen sie selbst', () => {
+  const m = E.newMatch({ seed: 33 });
+  let b = E.setupDay(m); E.runDay(m, b);
+  const used = m.districts.flatMap(x => x.figs).filter(f => f.usedSpecial).length;
+  assert.ok(used > 0, 'Bots lösen Spezial aus');
+  E.scoreDay(m, b); E.night(m); E.morning(m);
+  b = E.setupDay(m);
+  assert.ok(b.fs.every(f => !f.usedSpecial && !f.usedRetreat));
+});

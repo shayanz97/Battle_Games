@@ -188,6 +188,14 @@ class ArenaRoom extends Room {
       if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || p.level < LEVEL.buendnis) return;
       E.betray(this.match, this.battle, p.district);
     });
+    // Tag: Taktik für die eigene Figur ({ fig, k: 'retreat' | 'special' }), je Figur und Tag einmal (prüft die Engine)
+    this.onMessage('cmd', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
+      const fig = p.both ? msg.fig : p.fig;
+      if (!(fig === 0 || fig === 1) || (msg.k !== 'retreat' && msg.k !== 'special')) return;
+      if (!E.command(this.match, this.battle, p.district, fig, msg.k)) client.send('rejected', { type: 'cmd' });
+    });
   }
 
   // Fehler in Nachrichten oder Timern: protokollieren, der Raum läuft weiter
@@ -416,10 +424,21 @@ class ArenaRoom extends Room {
     this.broadcast('day', V.dayInfo(m, b));
     const sent = new WeakSet();
     this.tickTimer = this.clock.setInterval(() => {
+      this.syncAuto(b);
       for (let i = 0; i < TIMING.steps && !b.done; i++) E.stepDay(m, b);
       this.broadcast('snap', V.snapshot(b, sent));
       if (b.done) { this.tickTimer.clear(); this.tickTimer = null; this.endPhase('tag'); }
     }, TIMING.tick);
+  }
+  // Taktik-Knöpfe: Figuren ohne verbundenen Menschen drückt die Engine selbst (wie bei Bots)
+  syncAuto(b) {
+    for (const f of b.fs) {
+      const seat = this.seatOf[f.d], x = this.districtOf({ district: f.d });
+      if (!seat || !x.isHuman) { f.auto = true; continue; }
+      const i = x.figs.indexOf(f), ids = [seat[i], seat[1 - i]];
+      const own = ids[0] && this.state.players.get(ids[0]), other = ids[1] && this.state.players.get(ids[1]);
+      f.auto = !((own && own.connected) || (other && other.connected && other.both));
+    }
   }
   endDay() {
     const m = this.match, b = this.battle;
