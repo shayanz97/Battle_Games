@@ -56,6 +56,19 @@ Der Vorsprung geht in Qualität, nicht in neue Systeme (Liste „Nicht drin“ i
 | 4.4 | Letzte Korrekturen, danach **Code-Stopp** | Mo 21.–Di 22.12. | Nur noch Fehlerbehebungen |
 | 4.5 | Generalprobe: Update-Ablauf auf dem VPS einmal durchspielen, Link prüfen | Mi 23.12. | Zwei Browser auf zwei Handys spielen ein Match über die Beta-Domain |
 
+## 5. Erweiterung Taktik und Interaktion (Jason, 14.12.)
+Ersetzt den Satz „Der Vorsprung geht in Qualität, nicht in neue Systeme“ für diese Punkte. Jedes neue System bekommt eine Erklärung beim ersten Auftauchen (Skill `onboarding-ladder`).
+| # | Schritt | Fertig, wenn … |
+|---|---|---|
+| 5.1 | ✅ Angriff -25 %, Nacht 45 s | Simulation in `docs/balancing.md` |
+| 5.2 | Regeln der neuen Systeme festlegen (Werte, Preise) | Jason hat zugestimmt |
+| 5.3 | Mentor mit Budget: Start-Gunst, Training kostet Gunst, Vorbereitungsphase, neue Gegenstände, Gunst für K.o./Rettung, Sponsoren-Angebote, Vorrat, Partner retten | Engine + Client + Tests, Simulation |
+| 5.4 | Taktik im Kampf: Rückzug, Spezial-Knopf | Engine + Client + Tests, Bots nutzen es |
+| 5.5 | Zwischen Distrikten: Geschenke an Verbündete, geheimer Verratsplan + „wachsam“, Bündnis mit Pfand | Engine + Client + Tests |
+| 5.6 | Schnell-Chat: erst mit Jason besprechen | Entscheidung steht |
+
+**Januar (im Plan behalten):** Aufstellung vor dem Kampf (vorne/hinten/Flanke), Vorratskisten in der Mitte (in der Darstellung sichtbar, mit Anzeige wer sie bekommt), Deckung (Felsen, Bäume), Ziel antippen/Fokus.
+
 **Do 24.12.: Link an Freunde.**
 
 ## Prognose

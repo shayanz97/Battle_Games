@@ -13,7 +13,7 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 - Lobby-Zustand per Colyseus-Schema: `code`, `phase`, `mode`, `players` (Name, Host, verbunden, Distrikt, Platz).
 - Nachrichten an den Server: `partner` (sessionId des Wunschpartners oder `''`), `mode` (nur Host, in der Lobby), `start` (nur Host). Server schickt `started`.
 - Plätze beim Start (`assignSeats`): Gegenseitig gewählte Partner teilen sich einen Distrikt, alle anderen spielen allein; reichen die 4 Distrikte nicht, werden Spieler ohne Partner zufällig zu zweit zusammengelegt. Distrikte werden zufällig zugeteilt.
-- Phasen (`state.phase`) in der Reihenfolge der Engine: `auswahl` (30 s) → `tag` (bis `stepDay` fertig, 1 Schritt alle 100 ms) → `bilanz` (8 s) → `nacht` (30 s) → `morgen` (5 s) → `tag` … → `ende`. Zeiten in `TIMING` (`server/arena-room.js`), dieselben wie in `m.durationSec`. `state.deadline` = Phasenende (ms), `state.day`, `state.winner`.
+- Phasen (`state.phase`) in der Reihenfolge der Engine: `auswahl` (30 s) → `tag` (bis `stepDay` fertig, 1 Schritt alle 100 ms) → `bilanz` (8 s) → `nacht` (45 s, `CFG.nightSec`) → `morgen` (5 s) → `tag` … → `ende`. Zeiten in `TIMING` (`server/arena-room.js`), dieselben wie in `m.durationSec`. `state.deadline` = Phasenende (ms), `state.day`, `state.winner`.
 - Auswahl: Server schickt jedem Spieler `offers` (4 Karten mit Werten). Spieler schickt `pick` `{ card, train }`; Karte des Partners → `rejected`. Fehlende Karten ergänzt `fillPicks` (Bot), Training nur für selbst gewählte Figuren.
 - Nacht: Spieler schickt `orders` (Format wie `botOrders`), am Ende `mergeOrders` je Distrikt → `night()`. Tag: `betray`.
 - Haben alle verbundenen Spieler abgegeben (`ready`), endet Auswahl bzw. Nacht sofort. Ende: Server schickt `result` `{ winner, places, days }`.
@@ -22,7 +22,7 @@ Server-autoritativ: Ein Colyseus-Raum = ein Match. Der Raum hält das Engine-Mat
 ## Raum-Ablauf
 1. **Lobby**: Raum mit 4-stelligem Code. Spieler wählen Namen und optional einen Partner. Host startet, dann werden Teams und Einzelspieler zufällig auf Distrikte verteilt; leere Plätze = Bots.
 2. **Auswahl** (30 s): Server ruft `newMatch({ seed, mode })` auf und schickt jedem Distrikt seine 4 Angebote (`m.offers[d]`). Im Mehrspieler wählt jeder der 2 Spieler eines Distrikts **eine** Figur. Zeit abgelaufen → `botPick`.
-3. **Nacht** (30 s): Eingaben sammeln, dann `night(m, ordersBy)`.
+3. **Nacht** (45 s): Eingaben sammeln, dann `night(m, ordersBy)`.
 4. **Morgen**: `morning(m)`, Ergebnis senden.
 5. **Tag**: `setupDay(m)`, dann `stepDay` im Takt von `CFG.dt` (0,1 s) laufen lassen. Verrat-Eingabe → `betray(m, b, d)`.
 6. **Bilanz**: `scoreDay(m, b)`, im Schnell-Modus ggf. `finaleEnd(m)`.

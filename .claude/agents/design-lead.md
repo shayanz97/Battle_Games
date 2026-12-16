@@ -21,5 +21,5 @@ Du bist Design Lead von Battle Games.
 
 ## Zielwerte (Stand Konzept)
 - Distrikte: jeder zwischen etwa 20 und 30 % Siegquote
-- Klassisch: Ø rund 6–7 Minuten, Schnell: Ø rund 4–5 Minuten
+- Dauer: bis 14.12.2026 galt Klassisch Ø 6–7 Min., Schnell Ø 4–5 Min. Jason will längere Matches mit mehr Planung (14.12.); neue Zielwerte legt er nach Testrunde 2 fest. Bis dahin: Figuren sollen nicht vor Tag 2 (Schnell) bzw. Tag 4 (Klassisch) fallen
 - Abweichungen größer als das: melden, nicht stillschweigend akzeptieren

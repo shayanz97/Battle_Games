@@ -15,7 +15,8 @@ function makeRng(seed) {
 
 /* ---------- Werte (Startwerte aus dem Konzept, per Simulation justierbar) ---------- */
 const CFG = {
-  base: { N: { hp: 1000, atk: 18, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 15, as: 0.8, arm: 0, range: 3.5 } },
+  // Angriff 14.12.2026 um 25 % gesenkt (vorher N 18, F 15): Figuren sollen länger leben (Jasons Wahl)
+  base: { N: { hp: 1000, atk: 13.5, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 11.25, as: 0.8, arm: 0, range: 3.5 } },
   // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff)
   mod: { e1:{hp:1.015,atk:0.95}, e2:{hp:1.115,atk:1.05}, e3:{hp:1.115,atk:1.05}, e4:{hp:1.115,atk:1.05}, e5:{hp:1.115,atk:1.2}, e6:{hp:1.215,atk:1.35}, e7:{hp:1.115,atk:1.05}, e8:{hp:1.265,atk:1.05},
          g1:{atk:1.3,hp:1.12}, g2:{atk:1.3,hp:1.12}, g3:{atk:1.15,hp:1.0}, g4:{atk:1.3,hp:1.2}, g5:{atk:1.3,hp:1.08}, g6:{atk:1.3,hp:1.08}, g7:{atk:1.3,hp:1.08}, g8:{atk:1.3,hp:1.08},
@@ -30,6 +31,7 @@ const CFG = {
   mentorHeal: 0.15, train: 0.10, mentors: 2, // Mentor-Einsätze je Distrikt und Match (Training kostet einen)
   gift: { food: 4, weapon: 6, heal: 8 },
   quickFinaleDay: 4,
+  nightSec: 45, // Länge der Nacht in Sekunden (Server-Timer und Matchdauer), 14.12.2026 von 30 auf 45
   edgeDps: 10, // Schaden pro Sekunde außerhalb des (schrumpfenden) Arena-Rands; Figuren laufen von selbst nach innen
   fuellhornBonus: 0.15, // Super Gun aus der Mitte: dauerhaft +15 % Schaden für den Träger
   endgameRamp: 0, // nicht genutzt (Lösung A aus dem Vergleich)
@@ -339,7 +341,7 @@ function scoreDay(m, b) {
   }
   if (b.ev === 'kaelte') alive.forEach(x => { x.kaelte = true; });
   if (b.ev === 'hunger') alive.forEach(x => { x.hunger = true; });
-  m.durationSec += 30 + 5 + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
+  m.durationSec += CFG.nightSec + 5 + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
   return res;
 }
 const lifeSum = x => x.figs.filter(f => f.state !== 'gefallen').reduce((s, f) => s + f.hp, 0);
