@@ -53,6 +53,7 @@ Alles, was Spieler sehen (UI, Texte, Log, Marketing), nutzt nur diese Namen:
 - Regeländerungen nur in `engine/arena-engine.js`, nie doppelt im Client nachbauen.
 - Nach jeder Änderung an Werten oder Regeln: Balancing-Simulation laufen lassen (Skill `balancing-sim`) und das Ergebnis in den Commit schreiben.
 - Kleine Commits, verständliche Commit-Nachrichten auf Deutsch.
+- Jede PR erhöht die Version in `package.json` um 1 in der letzten Stelle (`npm version patch --no-git-tag-version`) und nennt sie im Titel, z. B. „v0.0.8: …“. Die Webseite zeigt sie auf der Startseite und im Menü; GitHub prüft es (`tools/check-version.js`).
 - Keine erfundenen Zahlen in Doku oder UI: Werte kommen aus der Engine oder aus Messungen.
 - Entscheidungen, die Jason getroffen hat, kommen nach `docs/entscheidungen.md` (Datum, Entscheidung, Grund).
 - Bei Unklarheiten zu Regeln: im Konzept nachsehen oder Jason fragen, nicht raten.

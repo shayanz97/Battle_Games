@@ -2,6 +2,7 @@
 // und als JSON-Zeile in eine Datei zum Auswerten (npm run stats).
 // Keine Namen in der Statistik: Spieler erscheinen nur mit einer zufälligen Geräte-Kennung.
 const fs = require('node:fs');
+const VERSION = require('../package.json').version; // steht in jedem Statistik- und Feedback-Eintrag
 const os = require('node:os');
 const path = require('node:path');
 
@@ -21,7 +22,7 @@ function append(file, obj) {
 
 // Ereignisse: match_start, match_end, match_abort, player_drop, player_back, player_leave, tutorial_step
 function track(ev, data = {}) {
-  const rec = { t: new Date().toISOString(), ev, ...data };
+  const rec = { t: new Date().toISOString(), v: VERSION, ev, ...data };
   append('stats.jsonl', rec);
   if (!process.env.NODE_TEST_CONTEXT) console.log('[stats]', ev, JSON.stringify(data));
   return rec;
@@ -29,7 +30,7 @@ function track(ev, data = {}) {
 
 // Feedback eines Spielers (Text wird vorher geprüft)
 function feedback(data) {
-  const rec = { t: new Date().toISOString(), ...data };
+  const rec = { t: new Date().toISOString(), v: VERSION, ...data };
   append('feedback.jsonl', rec);
   if (!process.env.NODE_TEST_CONTEXT) console.log('[feedback]', JSON.stringify(data));
   return rec;
