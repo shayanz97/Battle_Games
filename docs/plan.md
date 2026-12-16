@@ -61,10 +61,10 @@ Ersetzt den Satz „Der Vorsprung geht in Qualität, nicht in neue Systeme“ f�
 | # | Schritt | Fertig, wenn … |
 |---|---|---|
 | 5.1 | ✅ Angriff -25 %, Nacht 45 s | Simulation in `docs/balancing.md` |
-| 5.2 | Regeln der neuen Systeme festlegen (Werte, Preise) | Jason hat zugestimmt |
-| 5.3 | Mentor mit Budget: Start-Gunst, Training kostet Gunst, Vorbereitungsphase, neue Gegenstände, Gunst für K.o./Rettung, Sponsoren-Angebote, Vorrat, Partner retten | Engine + Client + Tests, Simulation |
-| 5.4 | Taktik im Kampf: Rückzug, Spezial-Knopf | Engine + Client + Tests, Bots nutzen es |
-| 5.5 | Zwischen Distrikten: Geschenke an Verbündete, geheimer Verratsplan + „wachsam“, Bündnis mit Pfand | Engine + Client + Tests |
+| 5.2 | Regeln der neuen Systeme festlegen (Werte, Preise) | Vorschlag 14.12. im Thread, mit diesen Werten gebaut (16.12.); Jason kann noch ändern |
+| 5.3 | ✅ (PR 6) Mentor mit Budget: Start-Gunst, Training kostet Gunst, Vorbereitungsphase, neue Gegenstände, Gunst für K.o./Rettung, Sponsoren-Angebote, Vorrat, Partner retten | Engine + Client + Tests, Simulation |
+| 5.4 | ✅ (PR 6) Taktik im Kampf: Rückzug, Spezial-Knopf | Engine + Client + Tests, Bots nutzen es |
+| 5.5 | ✅ (PR 6) Zwischen Distrikten: Geschenke an Verbündete, geheimer Verratsplan + „wachsam“, Bündnis mit Pfand | Engine + Client + Tests |
 | 5.6 | Schnell-Chat: erst mit Jason besprechen | Entscheidung steht |
 
 **Januar (im Plan behalten):** Aufstellung vor dem Kampf (vorne/hinten/Flanke), Vorratskisten in der Mitte (in der Darstellung sichtbar, mit Anzeige wer sie bekommt), Deckung (Felsen, Bäume), Ziel antippen/Fokus.
