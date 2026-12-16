@@ -23,18 +23,18 @@ test('cleanPick: nur Karten aus dem eigenen Angebot, train nur bei true', () => 
 
 test('cleanOrders: gültige Befehle bleiben erhalten', () => {
   const m = toNight();
-  const o = cleanOrders(m, 'erz', 1, { target: 0, act: { 1: 'partner' }, mentor: true, buy: [{ k: 'heal' }, { k: 'food', i: 1 }], mark: 'sal', allyOffer: 'gru', allyAccept: 'fun', rush: [1] });
-  assert.deepStrictEqual(o, { target: 0, act: { 1: 'partner' }, mentor: true, buy: [{ k: 'heal' }, { k: 'food', i: 1 }], mark: 'sal', allyOffer: 'gru', allyAccept: 'fun', rush: [1] });
+  const o = cleanOrders(m, 'erz', 1, { target: 0, act: { 1: 'partner' }, mentor: true, buy: [{ k: 'heal' }], mark: 'sal', allyOffer: 'gru', allyAccept: 'fun', rush: [1] });
+  assert.deepStrictEqual(o, { target: 0, act: { 1: 'partner' }, mentor: true, mark: 'sal', allyOffer: 'gru', allyAccept: 'fun', rush: [1] });
 });
 
-test('cleanOrders: fremde Figur, fremder oder eigener Distrikt, zu viele Käufe werden verworfen', () => {
+test('cleanOrders: fremde Figur, fremder oder eigener Distrikt und Käufe (gibt es nachts nicht mehr) werden verworfen', () => {
   const m = toNight();
   const o = cleanOrders(m, 'erz', 0, {
     target: 5, act: { 0: 'zaubern', 1: 'rest' }, mentor: 'ja',
     buy: [{ k: 'weapon', i: 1 }, { k: 'heal' }, { k: 'heal' }, { k: 'food', i: 0 }, { k: 'food', i: 0 }],
     mark: 'erz', allyOffer: 'xyz', allyAccept: 'erz', rush: [1],
   });
-  assert.deepStrictEqual(o, { target: -1, act: {}, mentor: false, buy: [{ k: 'heal' }], allyOffer: null, allyAccept: null });
+  assert.deepStrictEqual(o, { target: -1, act: {}, mentor: false, allyOffer: null, allyAccept: null });
 });
 
 test('cleanOrders: ausgeschiedene Distrikte sind kein Ziel und kein Bündnispartner', () => {
@@ -77,9 +77,17 @@ test('cleanPicks (Einzelspieler): 1–2 verschiedene Karten aus dem eigenen Ange
   for (const j of JUNK) { assert.strictEqual(cleanPicks(m, 'erz', j), null); assert.strictEqual(cleanPicks(m, 'erz', { cards: [j] }), null); }
 });
 
-test('cleanOrders mit beiden Figuren (Einzelspieler): Aktionen und Käufe für beide', () => {
+test('cleanOrders mit beiden Figuren (Einzelspieler): Aktionen für beide', () => {
   const m = toNight();
   const o = cleanOrders(m, 'erz', [0, 1], { target: 1, act: { 0: 'skill', 1: 'rest', 2: 'rest' }, buy: [{ k: 'weapon', i: 0 }, { k: 'food', i: 1 }, { k: 'food', i: 2 }] });
   assert.deepStrictEqual(o.act, { 0: 'skill', 1: 'rest' });
-  assert.deepStrictEqual(o.buy, [{ k: 'weapon', i: 0 }, { k: 'food', i: 1 }]);
+  assert.ok(!('buy' in o));
+});
+
+test('cleanOrders: Geschenk an Verbündeten, Verratsplan und wachsam', () => {
+  const m = toNight(), max = E.CFG.betrayal.giftMax;
+  const o = cleanOrders(m, 'erz', 0, { giftAlly: max, planBetray: true, watch: true });
+  assert.strictEqual(o.giftAlly, max); assert.strictEqual(o.planBetray, true); assert.strictEqual(o.watch, true);
+  for (const g of [max + 1, -1, 1.5, '3']) assert.ok(!('giftAlly' in cleanOrders(m, 'erz', 0, { giftAlly: g })), String(g));
+  assert.ok(!('planBetray' in cleanOrders(m, 'erz', 0, { planBetray: 'ja' })));
 });

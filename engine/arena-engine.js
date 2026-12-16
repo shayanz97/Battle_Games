@@ -17,11 +17,11 @@ function makeRng(seed) {
 const CFG = {
   // Angriff 14.12.2026 um 25 % gesenkt (vorher N 18, F 15): Figuren sollen länger leben (Jasons Wahl)
   base: { N: { hp: 1000, atk: 13.5, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 11.25, as: 0.8, arm: 0, range: 3.5 } },
-  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff)
+  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe; danach ×1,03 / ×0,98 nach der Vorbereitung
   mod: { e1:{hp:1.015,atk:0.95}, e2:{hp:1.115,atk:1.05}, e3:{hp:1.115,atk:1.05}, e4:{hp:1.115,atk:1.05}, e5:{hp:1.115,atk:1.2}, e6:{hp:1.215,atk:1.35}, e7:{hp:1.115,atk:1.05}, e8:{hp:1.265,atk:1.05},
-         g1:{atk:1.3,hp:1.12}, g2:{atk:1.3,hp:1.12}, g3:{atk:1.15,hp:1.0}, g4:{atk:1.3,hp:1.2}, g5:{atk:1.3,hp:1.08}, g6:{atk:1.3,hp:1.08}, g7:{atk:1.3,hp:1.08}, g8:{atk:1.3,hp:1.08},
+         g1:{atk:1.419,hp:1.223}, g2:{atk:1.419,hp:1.223}, g3:{atk:1.256,hp:1.092}, g4:{atk:1.419,hp:1.31}, g5:{atk:1.419,hp:1.179}, g6:{atk:1.419,hp:1.179}, g7:{atk:1.419,hp:1.179}, g8:{atk:1.419,hp:1.179},
          s1:{hp:0.9}, s2:{hp:1.05,atk:1.15}, s3:{hp:0.82}, s4:{hp:1.05}, s5:{hp:0.95,atk:1.0}, s6:{hp:1.0,atk:1.8}, s7:{hp:1.0,atk:1.3}, s8:{hp:0.95},
-         f1:{hp:0.95,atk:0.885}, f2:{hp:0.85,atk:0.965}, f3:{hp:1.15,atk:1.335}, f4:{hp:1.05,atk:1.085}, f5:{hp:0.95,atk:0.685}, f6:{hp:0.95,atk:0.965}, f7:{hp:0.95,atk:0.965}, f8:{hp:1.15,atk:0.965}, n5:{hp:1.1,atk:1.1} },
+         f1:{hp:0.894,atk:0.833}, f2:{hp:0.8,atk:0.907}, f3:{hp:1.082,atk:1.256}, f4:{hp:0.988,atk:1.021}, f5:{hp:0.894,atk:0.645}, f6:{hp:0.894,atk:0.907}, f7:{hp:0.894,atk:0.907}, f8:{hp:1.082,atk:0.907}, n5:{hp:1.1,atk:1.1} },
   tier: { G: 1.2, S: 1.0, B: 0.92 },
   quickHp: 0.7,
   speed: 1.5, dt: 0.1, dayLen: 20, radius: 5,
@@ -29,8 +29,42 @@ const CFG = {
   night: { heal20: 0.20, heal12: 0.12, repair: 0.06 },
   healerBonus: { heal20: 0.05, heal12: 0.03 }, // Heilkarten heben die Heilgrenze ihres Distrikts an (Frage 24, entschieden)
   mentorHeal: 0.15, train: 0.10, mentors: 2, // Mentor-Einsätze je Distrikt und Match (Training kostet einen)
-  gift: { food: 4, weapon: 6, heal: 8 },
+  // Gegenstände der Vorbereitung (Preise in Gunst). Jason, 14.12.: Spieler ist Mentor mit Budget
+  gift: { food: 4, weapon: 6, heal: 8, armor: 5, smoke: 5 },
+  startGunst: 10, trainCost: 5, // Gunst zum Start; Training (+train Angriff) kostet trainCost je Figur
+  shop: {
+    sec: 15,                                         // Länge der Vorbereitung vor jedem Kampftag
+    stock: { weapon: 4, armor: 4, smoke: 3, heal: 3 }, // Vorrat für alle Distrikte zusammen pro Match (Essen ohne Grenze)
+    heal: 0.15, armor: 0.10, smokeSec: 3,            // Heiltrank sofort, Rüstung = Schild zu Kampfbeginn, Rauchbombe = unsichtbar
+    sponsors: 2, sponsorOff: 0.5,                    // Sponsoren-Angebote je Distrikt und Nacht: so viele Gegenstände zu diesem Preisfaktor
+  },
   quickFinaleDay: 4,
+  rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
+  gunstKo: 2,
+  // Zwischen den Distrikten (Jason, 14.12.)
+  betrayal: {
+    spont: { mul: 1.5, sec: 3 },   // spontaner Verrat im Kampf: × mul Schaden gegen den alten Partner für sec s
+    planned: { mul: 1.75, sec: 5 }, // nachts geplant (der Partner sieht es nicht)
+    watched: 1.1,                  // war der Verratene „wachsam“, gilt nur dieser Faktor
+    watchCost: 2,                  // Gunst für „wachsam“
+    pledge: 3,                     // Pfand beim Bündnis: jeder legt so viel Gunst ein; wer verrät, verliert es an den Verratenen
+    giftMax: 5,                    // so viel Gunst darf man pro Nacht dem Verbündeten schenken
+  },
+  // Taktik im Kampf (Jason, 14.12.): je Figur und Tag einmal Rückzug und einmal Spezial
+  tactic: {
+    retreat: { sec: 5, dmg: 0.5 },   // Rückzug: läuft zum eigenen Rand, nimmt × dmg Schaden, greift nicht an
+    special: {                        // Spezial: verstärkte Kampffähigkeit, Karten ohne Fähigkeit bekommen „Wutschlag“
+      shield: 0.1,                    // sofort Schild mit diesem Anteil der max. Leben
+      cleave: 1.0,                    // nächster Schlag: Gegner nahe am Ziel bekommen vollen Schaden
+      slow: 4,                        // nächster Treffer verlangsamt so viele Sekunden
+      poison: 3,                      // nächster Treffer: so viele Giftladungen auf einmal
+      stun: 2,                        // sofort: nächster Gegner in Reichweite ist so viele Sekunden betäubt
+      trap: 2.5,                      // sofort: nächster Gegner (egal wo) ist so viele Sekunden betäubt
+      execute: { low: 0.3, hi: 2.5, lo: 1.5 }, // nächster Treffer: × hi gegen Ziele unter low Leben, sonst × lo
+      rage: 2,                        // Wutschlag: nächster Treffer × rage
+    },
+    bot: { retreatBelow: 0.25, shieldBelow: 0.6 }, // wann Bots (und Bot-Figuren) die Knöpfe drücken
+  }, // zusätzliche Gunst für jeden K.o. am Tag (Jason, 14.12.)
   nightSec: 45, // Länge der Nacht in Sekunden (Server-Timer und Matchdauer), 14.12.2026 von 30 auf 45
   edgeDps: 10, // Schaden pro Sekunde außerhalb des (schrumpfenden) Arena-Rands; Figuren laufen von selbst nach innen
   fuellhornBonus: 0.15, // Super Gun aus der Mitte: dauerhaft +15 % Schaden für den Träger
@@ -140,7 +174,8 @@ function makeFigs(d, picks, train, hpMul) {
 function setPicks(m, d, picks, train) {
   const x = m.districts.find(y => y.d === d);
   x.figs = makeFigs(d, picks, train, m.mode === 'quick' ? CFG.quickHp : 1);
-  x.mentor = CFG.mentors - train.length;
+  x.mentor = CFG.mentors;
+  x.gunst = CFG.startGunst - CFG.trainCost * train.length;
   return x;
 }
 // Werte einer Karte für die Anzeige
@@ -158,13 +193,13 @@ function newMatch(opt = {}) {
     const roll = rng();
     const train = roll < 0.15 ? [0, 1] : roll < 0.55 ? [CARD[picks[0]].tier <= CARD[picks[1]].tier ? 0 : 1] : [];
     const figs = makeFigs(d, picks, train, hpMul);
-    return { d, k, figs, points: 0, gunst: 0, mentor: CFG.mentors - train.length, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
+    return { d, k, figs, points: 0, gunst: CFG.startGunst - CFG.trainCost * train.length, mentor: CFG.mentors, sponsor: [], famine: false, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
   });
   // Mehrspieler: opt.humans = Liste der Distrikte mit menschlichen Spielern (z. B. ['erz', 'sal'])
   (opt.humans || []).forEach(d => { const x = districts.find(y => y.d === d); if (x) x.isHuman = true; });
   // Super Gun ist im normalen Spiel aus (spätere Überraschung) und kann pro Match eingeschaltet werden
   const weapon = opt.fuellhorn ? { x: 0, y: 0, holder: null } : null;
-  return { rng, mode, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
+  return { rng, mode, stock: { ...CFG.shop.stock }, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
 }
 const aliveDistricts = m => m.districts.filter(x => x.alive);
 const pct = f => f.hp / f.maxHp;
@@ -204,8 +239,11 @@ function setupDay(m) {
       if (f.c.ab === 'shield') f.shield += CFG.ab.shield * f.maxHp;
       if (f.prep.repairShield) f.shield += CFG.prep.repairShield * f.maxHp;
       if (f.prep.camo) f.camo = CFG.prep.camoSec;
+      if (f.prep.armor) f.shield += CFG.shop.armor * f.maxHp;
+      if (f.prep.smoke) f.camo = Math.max(f.camo, CFG.shop.smokeSec);
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
+      f.retreat = 0; f.spec = null; f.usedRetreat = false; f.usedSpecial = false; f.auto = !x.isHuman;
       fs.push(f);
     });
   });
@@ -218,9 +256,7 @@ function setupDay(m) {
     if (x.ally && !x.isHuman) {
       const p = m.districts.find(y => y.d === x.ally);
       if (p && p.alive && p.figs.some(f => f.state === 'aktiv' && pct(f) < 0.25) && rng() < 0.4 && !finale) {
-        b.betray.push({ from: x.d, to: p.d, until: 3 });
-        x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-        m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
+        breakAlly(m, b, x, p, 0);
       }
     }
   });
@@ -241,6 +277,7 @@ const nearest = (f, list) => list.reduce((a, c) => (dist(f, c) < dist(f, a) ? c 
 function hit(m, b, t, amount, src) {
   if (t.state !== 'aktiv' || amount <= 0) return;
   let a = amount;
+  if (t.retreat > 0) a *= CFG.tactic.retreat.dmg;
   if (t.shield > 0) { const s = Math.min(t.shield, a); t.shield -= s; a -= s; }
   t.hp -= a; t.stats.taken += amount; t.dmgDay += amount;
   if (b.vis && amount >= 3) b.fx.push({ k: 'num', x: t.x, y: t.y, v: Math.round(amount), d: t.d, t: 0.8, T: 0.8 });
@@ -261,6 +298,7 @@ function stepDay(m, b) {
     if (f.state !== 'aktiv') continue;
     if (f.camo > 0) f.camo -= dt;
     if (f.stun > 0) { f.stun -= dt; continue; }
+    if (f.retreat > 0) { f.retreat -= dt; retreatStep(m, b, f, dt); continue; }
     if (f.slow > 0) f.slow -= dt;
     const sp0 = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Zur Waffe laufen (Befehl aus der Nacht): Gegner werden ignoriert, bis die Waffe geholt ist
@@ -276,7 +314,8 @@ function stepDay(m, b) {
     }
     if (f.rush) f.rush = false;
     const ally = allyOf(m, f.d);
-    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally && g.camo <= 0);
+    // Figuren im Rückzug werden nur angegriffen, wenn sie schon in Reichweite sind (niemand jagt sie quer durch die Arena)
+    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally && g.camo <= 0 && (!(g.retreat > 0) || dist(f, g) <= f.range + 0.5));
     if (!en.length) continue;
     let t;
     const inRange = en.filter(g => dist(f, g) <= f.range + 0.5);
@@ -290,6 +329,7 @@ function stepDay(m, b) {
       const h = m.weapon && m.weapon.holder;
       if (!x.isHuman && h && en.includes(h) && dist(f, h) <= dist(f, n) * 1.5) t = h;
     }
+    if (f.auto) { autoTactic(m, b, f, t, en); if (f.retreat > 0) continue; }
     const d = dist(f, t), sp = CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1);
     // Bewegung: Liegt die Figur am oder hinter dem Rand, läuft sie zuerst nach innen, sonst zum Ziel
     const r = Math.hypot(f.x, f.y);
@@ -302,11 +342,17 @@ function stepDay(m, b) {
       let dmg = f.atkDay * (1 - t.arm) * (aliveDistricts(m).length === 2 ? 1 + CFG.endgameRamp * m.twoLeftSince : 1);
       const hunt = aliveDistricts(m).filter(y => y.mark === t.d).length >= 2 && m.districts.find(y => y.d === f.d).mark === t.d;
       if (hunt) dmg *= 1.1;
-      if (b.betray.some(v => v.from === f.d && v.to === t.d && b.t <= v.until)) dmg *= 1.5;
+      const bv = b.betray.find(v => v.from === f.d && v.to === t.d && b.t <= v.until); if (bv) dmg *= bv.mul;
+      // Spezial, das auf den nächsten Treffer wartet
+      const sp2 = f.spec, X = CFG.tactic.special; f.spec = null;
+      if (sp2 === 'rage') dmg *= X.rage;
+      if (sp2 === 'execute') dmg *= pct(t) < X.execute.low ? X.execute.hi : X.execute.lo;
+      if (sp2 && b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'spezial', d: f.d, t: 1.2, T: 1.2 });
       hit(m, b, t, dmg, f);
-      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * CFG.ab.cleave.share, f));
-      if (f.c.ab === 'slow') t.slow = CFG.ab.slow.sec;
-      if (f.c.ab === 'poison' && t.poison.length < CFG.ab.poison.max) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
+      if (f.c.ab === 'cleave') b.fs.filter(g => g !== t && g.state === 'aktiv' && g.d !== f.d && g.d !== ally && dist(g, t) < CFG.ab.cleave.radius).forEach(g => hit(m, b, g, dmg * (sp2 === 'cleave' ? X.cleave : CFG.ab.cleave.share), f));
+      if (f.c.ab === 'slow') t.slow = sp2 === 'slow' ? X.slow : CFG.ab.slow.sec;
+      if (f.c.ab === 'poison' && sp2 === 'poison') for (let k = 0; k < X.poison; k++) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
+      else if (f.c.ab === 'poison' && t.poison.length < CFG.ab.poison.max) t.poison.push({ dps: CFG.ab.poison.dps, t: CFG.ab.poison.sec, src: f });
     }
     if (f.c.ab === 'stun') { f.abT -= dt; if (f.abT <= 0) { f.abT = CFG.ab.stun.every; if (dist(f, t) <= f.range + CFG.ab.stun.reach) t.stun = Math.max(t.stun, CFG.ab.stun.sec); } }
   }
@@ -314,6 +360,47 @@ function stepDay(m, b) {
   const standing = new Set(b.fs.filter(f => f.state === 'aktiv').map(f => f.d));
   if (b.finale) { if (standing.size <= 1 || b.t >= 120) b.done = true; }
   else if (b.t >= CFG.dayLen || standing.size === 0) b.done = true;
+}
+// Taktik im Kampf: Befehl für eine Figur (Index i im Distrikt d). kind = 'retreat' | 'special'. Rückgabe: ausgeführt?
+function command(m, b, d, i, kind) {
+  const x = m.districts.find(y => y.d === d), f = x && x.figs[i];
+  if (!f || b.done || !b.fs.includes(f) || f.state !== 'aktiv') return false;
+  if (kind === 'retreat') {
+    if (f.usedRetreat) return false;
+    f.usedRetreat = true; f.retreat = CFG.tactic.retreat.sec; f.rush = false;
+    if (b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'rueckzug', d: f.d, t: 1.2, T: 1.2 });
+    return true;
+  }
+  if (kind === 'special') {
+    if (f.usedSpecial) return false;
+    f.usedSpecial = true;
+    const X = CFG.tactic.special, ab = f.c.ab, ally = allyOf(m, f.d);
+    const en = b.fs.filter(g => g.state === 'aktiv' && g.d !== f.d && g.d !== ally);
+    if (ab === 'shield') f.shield += X.shield * f.maxHp;
+    else if (ab === 'stun' || ab === 'trap') {
+      const near = en.length ? nearest(f, en) : null;
+      if (near && (ab === 'trap' || dist(f, near) <= f.range + CFG.ab.stun.reach)) near.stun = Math.max(near.stun, X[ab]);
+    } else f.spec = ab === 'cleave' || ab === 'slow' || ab === 'poison' || ab === 'execute' ? ab : 'rage';
+    if (b.vis) b.fx.push({ k: 'txt', x: f.x, y: f.y, v: 'spezial', d: f.d, t: 1.2, T: 1.2 });
+    return true;
+  }
+  return false;
+}
+// Rückzug: zum Startplatz des eigenen Distrikts am Rand laufen
+function retreatStep(m, b, f, dt) {
+  const x = m.districts.find(y => y.d === f.d), ang = (x.k * 90 + 45) * Math.PI / 180, r = Math.max(0.5, b.radius - 0.5);
+  const hx = Math.cos(ang) * r, hy = Math.sin(ang) * r, dd = Math.hypot(hx - f.x, hy - f.y);
+  if (dd > 0.05) { const mv = Math.min(dd, CFG.speed * (f.slow > 0 ? CFG.ab.slow.factor : 1) * dt); f.x += (hx - f.x) / dd * mv; f.y += (hy - f.y) / dd * mv; }
+}
+// Bots (und Figuren ohne Menschen) drücken die Knöpfe selbst
+function autoTactic(m, b, f, t, en) {
+  const B = CFG.tactic.bot, ab = f.c.ab, i = m.districts.find(y => y.d === f.d).figs.indexOf(f);
+  // Rückzug nur, solange noch mehr als ein gegnerischer Distrikt kämpft (sonst zieht er das Ende nur hinaus)
+  if (!f.usedRetreat && pct(f) < B.retreatBelow && new Set(en.map(g => g.d)).size > 1) command(m, b, f.d, i, 'retreat');
+  if (f.usedSpecial || f.retreat > 0) return;
+  if (ab === 'shield') { if (pct(f) < B.shieldBelow) command(m, b, f.d, i, 'special'); }
+  else if (ab === 'stun' || ab === 'trap') { if (dist(f, nearest(f, en)) <= f.range + CFG.ab.stun.reach) command(m, b, f.d, i, 'special'); }
+  else if (dist(f, t) <= f.range + 0.05 && f.cd <= 0) command(m, b, f.d, i, 'special');
 }
 function runDay(m, b) { while (!b.done) stepDay(m, b); return b; }
 
@@ -327,7 +414,7 @@ function scoreDay(m, b) {
   sorted.forEach((x, i) => { const same = sorted.findIndex(y => Math.abs(taken(y) - taken(x)) < 1e-6); res[x.d] = 4 - same; });
   const maxDealt = Math.max(...alive.map(dealt));
   alive.forEach(x => { if (dealt(x) === maxDealt && maxDealt > 0) res[x.d]++; });
-  b.kos.forEach(d => { if (res[d] !== undefined) res[d]++; });
+  b.kos.forEach(d => { if (res[d] !== undefined) { res[d]++; m.districts.find(y => y.d === d).gunst += CFG.gunstKo; } });
   alive.forEach(x => {
     x.points += res[x.d];
     const low = alive.slice().sort((a, c) => lifeSum(a) - lifeSum(c));
@@ -341,7 +428,7 @@ function scoreDay(m, b) {
   }
   if (b.ev === 'kaelte') alive.forEach(x => { x.kaelte = true; });
   if (b.ev === 'hunger') alive.forEach(x => { x.hunger = true; });
-  m.durationSec += CFG.nightSec + 5 + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
+  m.durationSec += CFG.nightSec + 5 + CFG.shop.sec + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
   return res;
 }
 const lifeSum = x => x.figs.filter(f => f.state !== 'gefallen').reduce((s, f) => s + f.hp, 0);
@@ -356,15 +443,17 @@ function capFor(m, x, alive) {
   return c;
 }
 // Nachtbefehle, wie ein Bot sie gibt (auch Vorschlag für den Spieler)
-// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'}, mentor, buy: [{k:'heal'|'weapon'|'food', i}], mark, allyOffer }
+// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'|'rescue'}, mentor, mark, allyOffer } (Käufe: shop, vor dem Kampf)
 function botOrders(m, x, alive, noBuy) {
   const rng = m.rng, act = x.figs.filter(f => f.state === 'aktiv');
   const target = act.filter(f => pct(f) > CFG.exhausted && pct(f) < 0.97).sort((a, c) => pct(a) - pct(c))[0] || null;
-  const o = { target: target ? x.figs.indexOf(target) : -1, act: {}, mentor: false, buy: [], mark: x.mark, allyOffer: null };
+  const o = { target: target ? x.figs.indexOf(target) : -1, act: {}, mentor: false, mark: x.mark, allyOffer: null };
   const mul = x.kaelte ? 0.5 : 1, cap = target ? capFor(m, x, alive) * target.maxHp : 0;
   let healed = 0; const add = a => { healed = Math.min(cap, healed + a * mul); };
+  const down = rescuable(x), saver = down && act[0];
   act.forEach(f => {
     const i = x.figs.indexOf(f);
+    if (f === saver) { o.act[i] = 'rescue'; return; }
     if (target && healed < cap - 1) {
       if (HEAL_SKILLS[f.c.night]) { o.act[i] = 'skill'; add(CFG.night[f.c.night] * target.maxHp); }
       else if (f === target) { o.act[i] = 'rest'; add(CFG.rest * target.maxHp); }
@@ -375,13 +464,55 @@ function botOrders(m, x, alive, noBuy) {
   if (m.weapon && !m.weapon.holder) { const nah = act.filter(f => f.c.role === 'N'); if (nah.length && rng() < 0.5) o.rush = [x.figs.indexOf(rng.pick(nah))]; }
   if (noBuy) return o;
   if (target && healed < cap - 1 && x.mentor > 0 && pct(target) < 0.4) { o.mentor = true; add(CFG.mentorHeal * target.maxHp); }
-  let g = x.gunst;
-  if (target && healed < cap - 1 && !x.hunger && g >= CFG.gift.heal && pct(target) < 0.5) { o.buy.push({ k: 'heal' }); g -= CFG.gift.heal; }
-  if (!x.hunger && act.length) {
-    if (g >= CFG.gift.weapon && rng() < 0.6) o.buy.push({ k: 'weapon', i: x.figs.indexOf(act.slice().sort((a, c) => c.atk - a.atk)[0]) });
-    else if (g >= CFG.gift.food && rng() < 0.3) o.buy.push({ k: 'food', i: x.figs.indexOf(rng.pick(act)) });
-  }
   return o;
+}
+/* ---------- Vorbereitung: Einkauf vor dem Kampf (ein Gegenstand pro Figur) ---------- */
+const inStock = (m, k) => !(k in m.stock) || m.stock[k] > 0;
+// Preis eines Gegenstands für einen Distrikt (Sponsoren-Angebot, solange unbenutzt)
+function priceFor(x, k) {
+  const sp = (x.sponsor || []).find(o => o.k === k && !o.used);
+  return sp ? Math.ceil(CFG.gift[k] * CFG.shop.sponsorOff) : CFG.gift[k];
+}
+// Kann Figur i des Distrikts den Gegenstand k jetzt kaufen? Rückgabe: Grund ('' = ja)
+function canBuy(m, x, i, k) {
+  const f = x && x.figs[i];
+  if (!f || !(k in CFG.gift)) return 'ungueltig';
+  if (!x.alive || f.state !== 'aktiv') return 'figur';
+  if (x.famine) return 'hunger';
+  if (f.boughtDay === m.day + 1) return 'schon';
+  if (!inStock(m, k)) return 'vorrat';
+  if (x.gunst < priceFor(x, k)) return 'gunst';
+  return '';
+}
+function buy(m, x, i, k) {
+  if (canBuy(m, x, i, k)) return false;
+  const f = x.figs[i], price = priceFor(x, k), sp = (x.sponsor || []).find(o => o.k === k && !o.used);
+  if (sp) sp.used = true;
+  x.gunst -= price; f.boughtDay = m.day + 1;
+  if (k in m.stock) { m.stock[k]--; m.log.push({ k: 'kauf', day: m.day + 1, d: x.d, card: f.id, item: k, left: m.stock[k] }); }
+  if (k === 'heal') f.hp = Math.min(f.maxHp, f.hp + CFG.shop.heal * f.maxHp); else f.prep[k] = true;
+  return true;
+}
+// Wie ein Bot einkauft (auch für Distrikte, deren Menschen nichts gewählt haben)
+function botShop(m, x) {
+  const rng = m.rng, list = [];
+  x.figs.forEach((f, i) => {
+    if (f.state !== 'aktiv') return;
+    const r = rng();
+    const want = pct(f) < 0.5 ? 'heal' : r < 0.45 ? 'weapon' : r < 0.65 ? 'armor' : r < 0.75 ? 'smoke' : r < 0.95 ? 'food' : null;
+    if (want) list.push({ i, k: want });
+  });
+  return list;
+}
+// Vorbereitung auswerten. buys: Käufe der Menschen in der Reihenfolge, in der sie kamen ([{ d, i, k }], wer zuerst kommt, kauft zuerst);
+// humanDs: Distrikte, deren Menschen selbst einkaufen (dort kauft kein Bot). Alle anderen lebenden Distrikte kaufen danach wie Bots.
+function shop(m, buys = [], humanDs = []) {
+  const res = [];
+  for (const b of buys) { const x = m.districts.find(y => y.d === b.d); if (x) res.push({ ...b, ok: buy(m, x, b.i, b.k) }); }
+  const bots = m.rng.shuffle(aliveDistricts(m).filter(x => !humanDs.includes(x.d)));
+  for (const x of bots) for (const b of botShop(m, x)) res.push({ d: x.d, ...b, ok: buy(m, x, b.i, b.k) });
+  aliveDistricts(m).forEach(x => { x.famine = false; });
+  return res;
 }
 // Vorschau: wie viel würden diese Befehle heilen?
 function previewHeal(m, x, o) {
@@ -396,8 +527,15 @@ function previewHeal(m, x, o) {
     else if (a === 'partner' && f !== target) sum += CFG.partner * target.maxHp;
   });
   if (o.mentor && x.mentor > 0) sum += CFG.mentorHeal * target.maxHp;
-  if ((o.buy || []).some(b => b.k === 'heal') && !x.hunger) sum += CFG.night.heal20 * target.maxHp;
   return { healed: Math.min(cap, sum * mul, target.maxHp - target.hp), raw: sum * mul, cap, capPct };
+}
+// Partner retten: kritische Figur des Distrikts, die noch nie gerettet wurde (sonst null)
+const rescuable = x => x.figs.find(f => f.state === 'kritisch' && !f.rescued) || null;
+function rescue(m, x, by) {
+  const f = rescuable(x); if (!f || f === by) return null;
+  f.state = 'aktiv'; f.hp = CFG.rescue.hp * f.maxHp; f.rescued = true; x.gunst += CFG.rescue.gunst;
+  m.log.push({ k: 'rettung', day: m.day, d: x.d, card: f.id, by: by.id });
+  return f;
 }
 function applyOrders(m, x, o, alive) {
   const mul = x.kaelte ? 0.5 : 1, act = x.figs.filter(f => f.state === 'aktiv');
@@ -410,22 +548,23 @@ function applyOrders(m, x, o, alive) {
     if (a === 'skill') {
       if (HEAL_SKILLS[f.c.night]) { if (target) { add(CFG.night[f.c.night] * target.maxHp); if (f.c.night === 'repair') target.prep.repairShield = true; } }
       else prepare(f);
-    } else if (a === 'rest') { if (f === target) add(CFG.rest * f.maxHp); }
+    } else if (a === 'rescue') rescue(m, x, f);
+    else if (a === 'rest') { if (f === target) add(CFG.rest * f.maxHp); }
     else if (a === 'partner') { if (target && f !== target) add(CFG.partner * target.maxHp); }
   });
   if (o.mentor && x.mentor > 0 && target) { x.mentor--; add(CFG.mentorHeal * target.maxHp); }
-  for (const b of o.buy || []) {
-    if (x.hunger) break;
-    const f = b.i !== undefined ? x.figs[b.i] : null;
-    if (b.k === 'heal' && target && x.gunst >= CFG.gift.heal) { x.gunst -= CFG.gift.heal; add(CFG.night.heal20 * target.maxHp); }
-    else if (b.k === 'weapon' && f && f.state === 'aktiv' && x.gunst >= CFG.gift.weapon) { x.gunst -= CFG.gift.weapon; f.prep.weapon = true; }
-    else if (b.k === 'food' && f && f.state === 'aktiv' && x.gunst >= CFG.gift.food) { x.gunst -= CFG.gift.food; f.prep.food = true; }
-  }
   const gain = target ? Math.min(target.maxHp - target.hp, healed) : 0;
   if (target) { target.hp += gain; m.healTotal = (m.healTotal || 0) + gain; }
   (o.rush || []).forEach(i => { const f = x.figs[i]; if (f && f.state === 'aktiv' && m.weapon && !m.weapon.holder) f.prep.rush = true; });
   if (x.isHuman && o.mark !== undefined) x.mark = o.mark;
-  return { target, healed: gain };
+  // Zwischen den Distrikten: Gunst an den heutigen Verbündeten, Verrat für morgen planen, wachsam sein
+  const T = CFG.betrayal, ally = x.ally && m.districts.find(y => y.d === x.ally && y.alive);
+  const g = Math.min(T.giftMax, x.gunst, Math.max(0, Math.floor(+o.giftAlly || 0)));
+  let gave = 0;
+  if (ally && g > 0) { x.gunst -= g; ally.gunst += g; gave = g; m.log.push({ k: 'geschenk', day: m.day, from: x.d, to: ally.d, n: g }); }
+  if (o.planBetray) x.plan = true;
+  if (o.watch && x.gunst >= T.watchCost) { x.gunst -= T.watchCost; x.watch = true; }
+  return { target, healed: gain, gave };
 }
 // Nacht: Airdrop, Befehle aller Distrikte, Bündnisse für morgen.
 // ordersBy: { Distrikt: Befehle } für menschliche Spieler; alle anderen spielen Bots.
@@ -437,6 +576,8 @@ function night(m, ordersBy = {}) {
     const needy = alive.filter(x => x.figs.some(f => f.state === 'kritisch' || (f.state === 'aktiv' && pct(f) <= CFG.exhausted)));
     if (needy.length) { chute = needy.sort((a, c) => lifeSum(a) - lifeSum(c))[0]; m.parachute = true; }
   }
+  // Bündnis ohne Verrat überstanden: Pfand zurück. Pläne und „wachsam“ gelten nur einen Tag.
+  alive.forEach(x => { x.gunst += x.pledge || 0; x.pledge = 0; x.plan = false; x.watch = false; });
   for (const x of alive) {
     x.figs.forEach(f => { f.prep = {}; });
     if (chute === x) {
@@ -451,7 +592,9 @@ function night(m, ordersBy = {}) {
       const o = ordersBy[x.d] || botOrders(m, x, alive);
       res.perDistrict[x.d] = applyOrders(m, x, o, alive);
     }
-    x.kaelte = false; x.hunger = false;
+    x.famine = x.hunger; x.kaelte = false; x.hunger = false;
+    // Sponsoren für die Vorbereitung morgen: Gegenstände zum halben Preis, nur was es noch gibt
+    x.sponsor = rng.shuffle(Object.keys(CFG.gift).filter(k => inStock(m, k))).slice(0, CFG.shop.sponsors).map(k => ({ k, used: false }));
     if (x.lock > 0) x.lock--;
   }
   // Bündnisse für morgen: zuerst zwischen Menschen, dann Angebote von Menschen an Bots,
@@ -461,7 +604,10 @@ function night(m, ordersBy = {}) {
     alive.forEach(x => { x.ally = null; });
     const hum = alive.filter(x => x.isHuman && ordersBy[x.d] && x.lock === 0);
     const free = y => y && !y.ally && y.lock === 0;
-    const pair = (a, t) => { a.ally = t.d; t.ally = a.d; };
+    const pair = (a, t) => {
+      a.ally = t.d; t.ally = a.d;
+      for (const y of [a, t]) { y.pledge = Math.min(CFG.betrayal.pledge, y.gunst); y.gunst -= y.pledge; }
+    };
     // Mensch an Mensch: gilt, wenn beide sich gegenseitig anbieten oder der andere das Angebot annimmt
     hum.forEach(a => {
       const o = ordersBy[a.d], t = alive.find(y => y.d === o.allyOffer);
@@ -478,18 +624,24 @@ function night(m, ordersBy = {}) {
       if (weakHalf || rng() < 0.4) { pair(a, t); res.allyBy[a.d] = res.allyAccepted = true; } else res.allyBy[a.d] = res.allyAccepted = false;
     });
     const weak = alive.filter(x => !x.ally && x.lock === 0 && !x.isHuman).sort((a, c) => lifeSum(a) - lifeSum(c)).slice(0, 2);
-    if (weak.length === 2) { weak[0].ally = weak[1].d; weak[1].ally = weak[0].d; }
+    if (weak.length === 2) pair(weak[0], weak[1]);
   } else alive.forEach(x => { x.ally = null; });
   return res;
 }
 // Verrat am Tag: Bündnis endet sofort, 3 Sekunden +50 % Schaden gegen den alten Partner
 function betray(m, b, d) {
   const x = m.districts.find(y => y.d === d); if (!x || !x.ally) return false;
-  const p = m.districts.find(y => y.d === x.ally);
-  b.betray.push({ from: x.d, to: p.d, until: b.t + 3 });
-  x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
-  m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d });
+  breakAlly(m, b, x, m.districts.find(y => y.d === x.ally), b.t);
   return true;
+}
+// Verrat ausführen: Bonus (geplant/spontan, abgeschwächt bei „wachsam“), halbe Gunst, Sperre, Pfand an den Verratenen
+function breakAlly(m, b, x, p, t0) {
+  const T = CFG.betrayal, kind = x.plan ? T.planned : T.spont, mul = p.watch ? T.watched : kind.mul;
+  b.betray.push({ from: x.d, to: p.d, until: t0 + kind.sec, mul });
+  x.gunst = Math.floor(x.gunst / 2); x.lock = 2; x.ally = null; p.ally = null;
+  const pledge = (x.pledge || 0) + (p.pledge || 0); p.gunst += pledge; x.pledge = 0; p.pledge = 0;
+  m.log.push({ k: 'verrat', day: m.day, from: x.d, to: p.d, planned: !!x.plan, watched: !!p.watch, pledge });
+  x.plan = false;
 }
 // Mehrspieler: Befehle der Spieler eines Distrikts zu einem Befehl für night() zusammenführen.
 // Jeder Spieler steuert nur seine eigene Figur. Gemeinsame Entscheidungen (Heilziel, Ziel-Distrikt,
@@ -506,18 +658,14 @@ function mergeOrders(m, d, parts) {
   const own = (p, i) => i === p.fig;
   let target = agree('target');
   if (typeof target !== 'number' || !x.figs[target]) target = -1;
-  const o = { target, act: {}, mentor: false, buy: [], mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
+  const o = { target, act: {}, mentor: false, mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null,
+    giftAlly: agree('giftAlly') || 0, planBetray: agree('planBetray') === true, watch: humans.some(p => p.o.watch === true) };
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
-    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner') o.act[p.fig] = a; }
-    else o.act[p.fig] = HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
+    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a; }
+    else o.act[p.fig] = f.state === 'aktiv' && rescuable(x) ? 'rescue' : HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
   });
   if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
-  humans.forEach(p => list(p.o.buy).forEach(b => {
-    if (!b || typeof b !== 'object') return;
-    if (b.k === 'heal' && target >= 0 && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
-    else if ((b.k === 'weapon' || b.k === 'food') && own(p, b.i)) o.buy.push({ k: b.k, i: b.i });
-  }));
   const rush = humans.flatMap(p => list(p.o.rush).filter(i => own(p, i)));
   if (rush.length) o.rush = rush;
   return o;
@@ -573,6 +721,7 @@ function finaleEnd(m) {
 // Restliches Match nur mit Bots durchspielen (Reihenfolge: Tag, Bilanz, Nacht, Morgen)
 function runRest(m) {
   for (let g = 0; g < 30 && !m.ended; g++) {
+    shop(m);
     const b = setupDay(m);
     runDay(m, b);
     scoreDay(m, b);
@@ -585,6 +734,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { shop, buy, canBuy, priceFor, botShop, command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

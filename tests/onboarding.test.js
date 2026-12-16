@@ -8,7 +8,7 @@ const E = require('../engine/arena-engine.js');
 const { createServer } = require('../server/index.js');
 const { TIMING, LEVEL } = require('../server/arena-room.js');
 
-Object.assign(TIMING, { auswahl: 3000, bilanz: 5, nacht: 3000, morgen: 5, tick: 50, steps: 8 });
+Object.assign(TIMING, { auswahl: 3000, bilanz: 5, nacht: 3000, vorbereitung: 40, morgen: 5, tick: 50, steps: 8 });
 const PORT = 2604, URL = `http://127.0.0.1:${PORT}`;
 const wait = (ms = 150) => new Promise(r => setTimeout(r, ms));
 let server;

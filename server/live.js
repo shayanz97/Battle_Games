@@ -20,7 +20,7 @@ function summary() {
 }
 function write() {
   try {
-    const dir = dataDir(), file = path.join(dir, 'live.json'), tmp = file + '.tmp';
+    const dir = dataDir(), file = path.join(dir, 'live.json'), tmp = file + '.' + process.pid + '.tmp'; // je Prozess eigene Zwischendatei (Tests laufen parallel im selben Ordner)
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(tmp, JSON.stringify(summary()));
     fs.renameSync(tmp, file); // atomar: update.sh liest nie eine halbe Datei

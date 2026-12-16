@@ -133,3 +133,7 @@ button.opt.on small { color: inherit; }
 .row.sticky { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(transparent, var(--card) 25%); }
 .row.sticky { flex-wrap: nowrap; align-items: stretch; } .row.sticky .primary { flex: 1; margin-top: 0; }
 .seg.langs { justify-content: center; margin-top: 14px; } .seg.langs button { flex: 0 0 auto; min-width: 56px; }
+/* Taktik-Knöpfe im Kampf */
+.tactic { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.tactic b { flex: 1 0 100%; font-size: .9em; }
+.tactic button.on { opacity: .45; }

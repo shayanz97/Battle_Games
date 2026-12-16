@@ -33,7 +33,7 @@ export function pickView() {
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id, ppCard && ppCard.id === c.id ? part.name : null)).join('')}</div>
     ${can('mentor') ? `<div class="block">
       <h3>${t('pick.mentorTitle')}</h3>
-      <p class="hint">${t('pick.mentorText', { train: pct(C.train), n: C.mentors, heal: pct(C.mentorHeal) })}</p>
+      <p class="hint">${t('pick.mentorText', { train: pct(C.train), n: C.mentors, heal: pct(C.mentorHeal), cost: C.trainCost, start: C.startGunst })}</p>
       <button class="toggle ${S.train ? 'on' : ''}" data-a="train">${S.train ? '✓ ' : ''}${t('pick.trainMe')}</button></div>` : ''}
     <div class="readybar">
       <button class="primary" data-a="ready" ${S.pick && !S.picked ? '' : 'disabled'}>${t(S.picked ? 'pick.readyDone' : 'pick.ready')}</button>
@@ -54,7 +54,7 @@ function soloPickView() {
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.picks.includes(c.id), null, S.picks.indexOf(c.id) + 1)).join('')}</div>
     ${can('mentor') ? `<div class="block">
       <h3>${t('pick.mentorTitle')}</h3>
-      <p class="hint">${t('pick.mentorTextSolo', { train: pct(C.train), n: C.mentors, heal: pct(C.mentorHeal) })}</p>
+      <p class="hint">${t('pick.mentorTextSolo', { train: pct(C.train), n: C.mentors, heal: pct(C.mentorHeal), cost: C.trainCost, start: C.startGunst })}</p>
       ${n ? S.picks.map(id => { const c = cardOf(id), on = S.trainCards.includes(id); return `<button class="toggle ${on ? 'on' : ''}" data-a="trainCard" data-card="${id}">${on ? '✓ ' : ''}${t('pick.trainCard', { name: esc(cardName(c.id, c.name)) })}</button>`; }).join('') : `<p class="hint">${t('pick.chooseFirst')}</p>`}
     </div>` : ''}
     <div class="readybar">

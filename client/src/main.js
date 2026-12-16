@@ -5,7 +5,7 @@ import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
 import { S, esc, st, me, both, view, reset } from './state.js';
-import { t, setLang } from './i18n.js';
+import { t, has, setLang } from './i18n.js';
 import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
@@ -13,6 +13,7 @@ import { pickView } from './screens/pick.js';
 import { tagView, tagSide } from './screens/fight.js';
 import { bilanzView } from './screens/bilanz.js';
 import { nightView } from './screens/night.js';
+import { prepView } from './screens/prep.js';
 import { morningView } from './screens/morning.js';
 import { endView } from './screens/end.js';
 import { menuView, feedbackView, lexView } from './screens/menu.js';
@@ -44,7 +45,7 @@ function attach(room) {
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
   room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.picks = []; S.trainCards = []; S.pickRejected = false; S.picked = false; render(); });
   room.onMessage('partnerPick', o => { S.partnerPick = o; render(); });
-  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = t('err.input'); render(); });
+  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = o.type === 'buy' ? t('err.buy') : t('err.input'); render(); });
   room.onMessage('board', b => {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
@@ -55,11 +56,11 @@ function attach(room) {
     render();
   });
   room.onMessage('day', d => {
-    S.day = d; S.partner = null; S.allyOffers = [];
+    S.day = d; S.partner = null; S.allyOffers = []; S.used = {};
     const p = me(); if (view.arena) view.arena.setDay(d, p && p.district + p.fig);
     render();
   });
-  room.onMessage('snap', s => { if (view.arena) view.arena.push(s); liveHp(s); });
+  room.onMessage('snap', s => { (s.fx || []).forEach(e => { if (e.k === 'txt' && has('fx.' + e.v)) e.v = t('fx.' + e.v); }); if (view.arena) view.arena.push(s); liveHp(s); });
   room.onMessage('partnerOrders', o => { S.partner = o; render(); });
   room.onMessage('allyOffer', o => { if (!S.allyOffers.some(a => a.from === o.from)) S.allyOffers.push(o); render(); });
   room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
@@ -82,15 +83,14 @@ function newDraft(b) {
   S.draft = {
     day: b.day, target: sg.target ?? -1, act: sg.act ? sg.act[p.fig] || 'skill' : 'skill',
     acts: { 0: (sg.act && sg.act[0]) || 'skill', 1: (sg.act && sg.act[1]) || 'skill' }, // Einzelspieler: beide Figuren
-    mentor: false, buy: [], mark: sg.mark ?? null, allyOffer: null, allyAccept: null,
+    mentor: false, mark: sg.mark ?? null, allyOffer: null, allyAccept: null, giftAlly: 0, planBetray: false, watch: false,
   };
   S.sent = false; S.partner = null; S.allyOffers = [];
 }
 // Käufe im Entwurf: 'heal' oder 'weapon'/'food' (eigene Figur), im Einzelspieler 'weapon:0', 'food:1' usw.
 function orders() {
   const d = S.draft, fig = me().fig, solo = both();
-  const buy = d.buy.map(b => { const [k, i] = b.split(':'); return k === 'heal' ? { k } : { k, i: i === undefined ? fig : +i }; });
-  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, buy, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
+  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept, giftAlly: d.giftAlly || 0, planBetray: !!d.planBetray, watch: !!d.watch };
 }
 // Einzelspieler: beide Karten und Training schicken
 function sendPicks(ready) {
@@ -125,13 +125,18 @@ const actions = {
   target: el => setDraft({ target: +el.dataset.v }),
   act: el => (el.dataset.fig !== undefined ? setDraft({ acts: { ...S.draft.acts, [el.dataset.fig]: el.dataset.v } }) : setDraft({ act: el.dataset.v })),
   mentor: () => setDraft({ mentor: !S.draft.mentor }),
-  buy: el => { const k = el.dataset.v, b = S.draft.buy; setDraft({ buy: b.includes(k) ? b.filter(x => x !== k) : b.concat(k) }); },
   mark: el => setDraft({ mark: el.dataset.v || null }),
   allyOffer: el => setDraft({ allyOffer: el.dataset.v || null }),
   allyAccept: el => setDraft({ allyAccept: S.draft.allyAccept === el.dataset.v ? null : el.dataset.v }),
+  giftAlly: el => setDraft({ giftAlly: +el.dataset.v }),
+  planBetray: () => setDraft({ planBetray: !S.draft.planBetray }),
+  watch: () => setDraft({ watch: !S.draft.watch }),
   suggest: () => { newDraft(S.board); render(); },
-  agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
+  agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept, giftAlly: o.giftAlly || 0, planBetray: !!o.planBetray }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
+  cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
+  shop: el => S.room.send('buy', { i: +el.dataset.fig, k: el.dataset.v }),
+  shopDone: () => S.room.send('shopDone'),
   betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
   lang: el => { setLang(el.dataset.v); render(); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
@@ -159,7 +164,7 @@ app.addEventListener('click', e => {
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') actions.join(); });
 
 // ---------- Bildschirme ----------
-const SCREENS = { start: startView, lobby: lobbyView, auswahl: pickView, tag: tagView, bilanz: bilanzView, nacht: nightView, morgen: morningView, ende: endView };
+const SCREENS = { start: startView, lobby: lobbyView, auswahl: pickView, tag: tagView, bilanz: bilanzView, vorbereitung: prepView, nacht: nightView, morgen: morningView, ende: endView };
 function render() {
   resetTips();
   const s = st(), phase = s ? s.phase : 'start';
