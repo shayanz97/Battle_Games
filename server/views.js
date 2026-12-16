@@ -47,7 +47,13 @@ function board(m, d, phase, extra = {}) {
   const x = m.districts.find(y => y.d === d);
   let own = null;
   if (x) {
-    own = { d: x.d, gunst: x.gunst, mentor: x.mentor, lock: x.lock, mark: x.mark, kaelte: x.kaelte, hunger: x.hunger };
+    own = { d: x.d, gunst: x.gunst, mentor: x.mentor, lock: x.lock, mark: x.mark, kaelte: x.kaelte, hunger: x.hunger, famine: !!x.famine };
+    if (phase === 'vorbereitung' && x.alive) {
+      // Preise (mit Sponsoren-Angeboten) und was jede eigene Figur heute schon gekauft hat
+      own.prices = Object.fromEntries(Object.keys(E.CFG.gift).map(k => [k, E.priceFor(x, k)]));
+      own.sponsor = (x.sponsor || []).filter(o => !o.used).map(o => o.k);
+      own.bought = x.figs.map(f => f.boughtDay === m.day + 1);
+    }
     if (phase === 'nacht' && x.alive) {
       const alive = E.aliveDistricts(m);
       own.capPct = E.capFor(m, x, alive);
@@ -55,7 +61,7 @@ function board(m, d, phase, extra = {}) {
       if (!m.weapon) own.suggest = E.botOrders(m, x, alive, true);
     }
   }
-  return { phase, day: m.day, districts: pub, own, ...extra };
+  return { phase, day: m.day, districts: pub, own, stock: { ...m.stock }, ...extra };
 }
 
 module.exports = { figKey, dayInfo, snapshot, board, FLAG };

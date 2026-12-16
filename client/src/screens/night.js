@@ -2,7 +2,7 @@
 // Alle Zahlen kommen aus der Engine (E.CFG) oder vom Server (Board).
 import { S, E, esc, me, myDistrict, partnerOf, can, dname, both } from '../state.js';
 import { tip, tut, seg, standings, figName } from '../ui.js';
-import { t, pct, nightName, actName, giftName, stateName, nightText, actText, giftText } from '../texts.js';
+import { t, pct, nightName, actName, stateName, nightText, actText } from '../texts.js';
 
 const hpPct = f => Math.round(f.hp / f.maxHp * 100);
 const figLine = f => `<div class="figline s-${f.state}"><b>${esc(figName(f))}</b>
@@ -23,16 +23,9 @@ export function nightView() {
   if (!can('nacht')) return guidedNight(b, x, part);
   const C = E.CFG, d = S.draft, myFig = x.figs[p.fig], otherFig = x.figs[1 - p.fig], others = b.districts.filter(y => y.alive && y.d !== x.d);
   const L = S.levels || {}, partNew = part && part.level < L.nacht, allyBoth = can('buendnis') && part && part.level >= L.buendnis;
-  const gift = C.gift;
-  // Kauf-Schlüssel: 'heal', 'weapon'/'food' (eigene Figur) oder im Einzelspieler 'weapon:1' usw.
-  const keyFig = k => { const i = k.split(':')[1]; return i === undefined ? myFig : x.figs[+i]; }, kind = k => k.split(':')[0];
-  const cost = d.buy.reduce((s, k) => s + gift[kind(k)], 0);
-  const canBuy = k => d.buy.includes(k) || (!own.hunger && cost + gift[kind(k)] <= own.gunst && (k !== 'heal' || d.target >= 0) && (k === 'heal' || keyFig(k).state === 'aktiv'));
-  const giftBtn = (k, label) => `<button class="opt ${d.buy.includes(k) ? 'on' : ''}" data-a="buy" data-v="${k}" ${canBuy(k) ? '' : 'disabled'}><b>${t('night.giftBtn', { gift: label, n: gift[kind(k)] })}</b><small>${esc(giftText(kind(k), C, solo ? figName(keyFig(k)) : null))}</small></button>`;
   const po = partNew ? null : S.partner, same = (a, c) => (a ?? null) === (c ?? null);
   const agreeAll = po && same(po.target, d.target) && same(po.mark, d.mark) && (!allyBoth || (same(po.allyOffer, d.allyOffer) && same(po.allyAccept, d.allyAccept)));
   const hurt = x.figs.some(f => f.state === 'aktiv' && f.hp < f.maxHp), low = x.figs.some(f => f.state === 'kritisch' || (f.state === 'aktiv' && f.hp / f.maxHp <= C.exhausted));
-  const cheapest = Math.min(...Object.values(gift));
   const figLabel = i => (i >= 0 ? esc(figName(x.figs[i])) : t('night.nobodyLower')), dn = v => (v ? esc(dname(v)) : t('night.noneLower'));
   // Aktionen einer Figur; im Einzelspieler je Figur (data-fig)
   const actOpts = (f, i, cur) => {
@@ -76,19 +69,10 @@ export function nightView() {
       ${figLine(otherFig)}
       ${!part ? `<p class="hint">${t('night.bot')}</p>`
         : partNew ? `<p class="hint">${t('night.partnerWatches', { name: esc(part.name) })}</p>`
-        : po ? `<p class="hint">${po.act ? t('night.partnerDoes', { fig: esc(figName(otherFig)), act: esc(po.act === 'skill' ? nightName(E.CARD[otherFig.id].night) : actName(po.act)) }) : ''}${po.buy && po.buy.length ? t('night.partnerBuys', { gifts: po.buy.map(giftName).join(', ') }) : ''}</p>
+        : po ? `<p class="hint">${po.act ? t('night.partnerDoes', { fig: esc(figName(otherFig)), act: esc(po.act === 'skill' ? nightName(E.CARD[otherFig.id].night) : actName(po.act)) }) : ''}</p>
           <div class="partner ${agreeAll ? 'ok' : 'no'}">${t(agreeAll ? 'night.agree' : 'night.disagree')} ${agreeAll ? '' : `<button class="small" data-a="agree">${t('night.take')}</button>`}</div>`
         : `<p class="hint">${t('night.partnerNothing', { name: esc(part.name) })}</p>`}
     </div>`}
-
-    <div class="block">
-      <h3>${t('night.gifts')}</h3>
-      ${tip('geschenk', t('night.tipGift'), own.gunst >= cheapest && !own.hunger)}
-      <p class="hint">${own.hunger ? t('night.noGifts') : t('night.youHave', { n: own.gunst, sel: cost ? t('night.selected', { n: cost }) : '' })}</p>
-      <div class="opts">${giftBtn('heal', giftName('heal'))}${solo
-        ? x.figs.map((f, i) => f.state === 'aktiv' ? giftBtn(`weapon:${i}`, t('night.giftFor', { gift: giftName('weapon'), name: esc(figName(f)) })) + giftBtn(`food:${i}`, t('night.giftFor', { gift: giftName('food'), name: esc(figName(f)) })) : '').join('')
-        : giftBtn('weapon', giftName('weapon')) + giftBtn('food', giftName('food'))}</div>
-    </div>
 
     <div class="row sticky"><button data-a="suggest">${t('night.suggest')}</button><button class="primary" data-a="send">${t(S.sent ? 'night.sent' : 'night.done')}</button></div>
     ${S.sent ? `<p class="hint">${t('night.canChange')}</p>` : ''}

@@ -7,7 +7,7 @@ const { createServer } = require('../server/index.js');
 const { TIMING } = require('../server/arena-room.js');
 const E = require('../engine/arena-engine.js');
 
-Object.assign(TIMING, { auswahl: 40, bilanz: 5, nacht: 40, morgen: 5, tick: 10, steps: 200 });
+Object.assign(TIMING, { auswahl: 40, bilanz: 5, nacht: 40, vorbereitung: 40, morgen: 5, tick: 10, steps: 200 });
 const PORT = 2602, URL = `http://127.0.0.1:${PORT}`;
 const wait = (ms = 150) => new Promise(r => setTimeout(r, ms));
 let server;
@@ -52,7 +52,7 @@ for (const mode of ['quick', 'classic']) {
     assert.strictEqual(r.state.winner, m.winner.d);
     assert.strictEqual(r.log.result.winner, m.winner.d);
     const ph = room.phaseLog;
-    assert.deepStrictEqual(ph.slice(0, 4), ['lobby', 'auswahl', 'tag', 'bilanz']);
+    assert.deepStrictEqual(ph.slice(0, 5), ['lobby', 'auswahl', 'vorbereitung', 'tag', 'bilanz']);
     assert.strictEqual(ph[ph.length - 1], 'ende');
     if (m.day > 1 || mode === 'classic') assert.ok(ph.includes('nacht') && ph.includes('morgen'));
     assert.deepStrictEqual(m.districts.map(x => x.place).sort(), [1, 2, 3, 4]);
@@ -246,7 +246,7 @@ test('Nacht live: Partner sieht die Wahl, angefragter Distrikt sieht das Bündni
   const fig0 = rooms[0].state.players.get(ids[0]).fig;
   rooms[0].send('orders', { target: 1, mark: other, allyOffer: other, act: { [fig0]: 'rest' } });
   await wait(200);
-  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, act: 'rest', buy: [] });
+  assert.deepStrictEqual(rooms[1].log.partner[0], { name: 'S1', target: 1, mark: other, allyOffer: other, allyAccept: null, act: 'rest' });
   assert.strictEqual(rooms[0].log.partner.length, 0);
   for (const i of [2, 3]) assert.deepStrictEqual(rooms[i].log.ally[0], { from: rooms[0].state.players.get(ids[0]).district, name: 'S1' });
   assert.strictEqual(rooms[1].log.ally.length, 0);
@@ -312,27 +312,28 @@ test('unbekannter Nachrichtentyp: Client wird getrennt', async () => {
   await leaveAll(rooms);
 });
 
-test('zu viel Gunst ausgeben: beide Partner kaufen ein Wurfmesser, Gunst reicht nur für eins', async t => {
+test('Vorbereitung: beide Partner kaufen ein Wurfmesser, Gunst reicht nur für eins', async t => {
   const rooms = await roomWith(2, 'classic');
   const ids = rooms.map(r => r.sessionId);
   rooms[0].send('partner', ids[1]); rooms[1].send('partner', ids[0]);
   await wait();
-  Object.assign(TIMING, { nacht: 5000 });
-  t.after(() => Object.assign(TIMING, { nacht: 40 }));
+  Object.assign(TIMING, { vorbereitung: 5000 });
+  t.after(() => Object.assign(TIMING, { vorbereitung: 40 }));
   rooms[0].send('start');
   const t0 = Date.now();
-  while (rooms[0].state.phase !== 'nacht') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
+  while (rooms[0].state.phase !== 'vorbereitung') { assert.ok(Date.now() - t0 < 10000, 'keine Vorbereitung'); await wait(10); }
   const room = matchMaker.getLocalRoomById(rooms[0].roomId), d = rooms[0].state.players.get(ids[0]).district;
   const x = room.match.districts.find(y => y.d === d);
-  x.gunst = 7; x.hunger = false;
-  const figs = x.figs.map(f => f.state);
-  for (const r of rooms) {
-    const fig = r.state.players.get(r.sessionId).fig;
-    r.send('orders', { target: -1, act: { [fig]: 'skill' }, buy: [{ k: 'weapon', i: fig }, { k: 'weapon', i: 1 - fig }] });
-  }
-  while (rooms[0].state.phase === 'nacht') await wait(10);
-  const active = figs.filter(s => s === 'aktiv').length;
-  assert.strictEqual(x.gunst, active ? 1 : 7, '6 Gunst für ein Wurfmesser, nicht mehr');
+  x.gunst = 7;
+  for (const r of rooms) r.send('buy', { i: r.state.players.get(r.sessionId).fig, k: 'weapon' });
+  await wait(100);
+  assert.strictEqual(x.gunst, 1, '6 Gunst für ein Wurfmesser, nicht mehr');
+  assert.strictEqual(x.figs.filter(f => f.prep.weapon).length, 1);
+  assert.strictEqual(rooms.reduce((n, r) => n + (r.log.rejected || 0), 0), 1, 'der zweite Kauf wird abgelehnt');
+  const t1 = Date.now();
+  for (const r of rooms) r.send('shopDone');
+  while (rooms[0].state.phase === 'vorbereitung') await wait(10);
+  assert.ok(Date.now() - t1 < 2000, 'alle fertig → Kampf beginnt sofort, ohne die 5 s abzuwarten');
   await leaveAll(rooms);
 });
 
@@ -355,14 +356,13 @@ test('Einzelspieler: wählt 2 Karten mit Training und gibt beiden Figuren Nachtb
   await wait(200);
   const x = room.match.districts.find(y => y.d === me.district);
   assert.deepStrictEqual(x.figs.map(f => f.id), [cards[0], cards[2]]);
-  assert.strictEqual(x.mentor, E.CFG.mentors - 2, 'zwei Trainings kosten zwei Mentor-Einsätze');
+  assert.ok(x.figs.every(f => f.trained), 'beide Figuren trainiert (kostet Gunst, siehe engine.test.js)');
   const t0 = Date.now();
   while (r.state.phase !== 'nacht' && r.state.phase !== 'ende') { assert.ok(Date.now() - t0 < 10000, 'keine Nacht'); await wait(10); }
   if (r.state.phase === 'nacht' && x.alive) {
-    r.send('orders', { target: 0, act: { 0: 'rest', 1: 'partner' }, buy: [{ k: 'food', i: 1 }] });
+    r.send('orders', { target: 0, act: { 0: 'rest', 1: 'partner' } });
     await wait(60);
     assert.deepStrictEqual(room.orders[r.sessionId].act, { 0: 'rest', 1: 'partner' }, 'Befehle für beide Figuren angenommen');
-    assert.deepStrictEqual(room.orders[r.sessionId].buy, [{ k: 'food', i: 1 }]);
   }
   await untilEnd(r);
   await leaveAll([r]);

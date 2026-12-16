@@ -13,6 +13,7 @@ import { pickView } from './screens/pick.js';
 import { tagView, tagSide } from './screens/fight.js';
 import { bilanzView } from './screens/bilanz.js';
 import { nightView } from './screens/night.js';
+import { prepView } from './screens/prep.js';
 import { morningView } from './screens/morning.js';
 import { endView } from './screens/end.js';
 import { menuView, feedbackView, lexView } from './screens/menu.js';
@@ -44,7 +45,7 @@ function attach(room) {
   room.onMessage('feedbackDone', o => { S.fbState = o.ok ? 'danke' : 'fehler'; if (o.ok) S.form.fbtext = ''; render(); });
   room.onMessage('offers', o => { S.offers = o; S.partnerPick = null; S.pick = null; S.train = false; S.picks = []; S.trainCards = []; S.pickRejected = false; S.picked = false; render(); });
   room.onMessage('partnerPick', o => { S.partnerPick = o; render(); });
-  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = t('err.input'); render(); });
+  room.onMessage('rejected', o => { if (o.type === 'pick') { S.pick = null; S.picks = []; S.picked = false; S.pickRejected = true; } else S.error = o.type === 'buy' ? t('err.buy') : t('err.input'); render(); });
   room.onMessage('board', b => {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
@@ -82,15 +83,14 @@ function newDraft(b) {
   S.draft = {
     day: b.day, target: sg.target ?? -1, act: sg.act ? sg.act[p.fig] || 'skill' : 'skill',
     acts: { 0: (sg.act && sg.act[0]) || 'skill', 1: (sg.act && sg.act[1]) || 'skill' }, // Einzelspieler: beide Figuren
-    mentor: false, buy: [], mark: sg.mark ?? null, allyOffer: null, allyAccept: null,
+    mentor: false, mark: sg.mark ?? null, allyOffer: null, allyAccept: null,
   };
   S.sent = false; S.partner = null; S.allyOffers = [];
 }
 // Käufe im Entwurf: 'heal' oder 'weapon'/'food' (eigene Figur), im Einzelspieler 'weapon:0', 'food:1' usw.
 function orders() {
   const d = S.draft, fig = me().fig, solo = both();
-  const buy = d.buy.map(b => { const [k, i] = b.split(':'); return k === 'heal' ? { k } : { k, i: i === undefined ? fig : +i }; });
-  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, buy, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
+  return { target: d.target, act: solo ? { ...d.acts } : { [fig]: d.act }, mentor: d.mentor, mark: d.mark, allyOffer: d.allyOffer, allyAccept: d.allyAccept };
 }
 // Einzelspieler: beide Karten und Training schicken
 function sendPicks(ready) {
@@ -125,7 +125,6 @@ const actions = {
   target: el => setDraft({ target: +el.dataset.v }),
   act: el => (el.dataset.fig !== undefined ? setDraft({ acts: { ...S.draft.acts, [el.dataset.fig]: el.dataset.v } }) : setDraft({ act: el.dataset.v })),
   mentor: () => setDraft({ mentor: !S.draft.mentor }),
-  buy: el => { const k = el.dataset.v, b = S.draft.buy; setDraft({ buy: b.includes(k) ? b.filter(x => x !== k) : b.concat(k) }); },
   mark: el => setDraft({ mark: el.dataset.v || null }),
   allyOffer: el => setDraft({ allyOffer: el.dataset.v || null }),
   allyAccept: el => setDraft({ allyAccept: S.draft.allyAccept === el.dataset.v ? null : el.dataset.v }),
@@ -133,6 +132,8 @@ const actions = {
   agree: () => { const o = S.partner; setDraft({ target: o.target ?? -1, mark: o.mark ?? null, allyOffer: o.allyOffer, allyAccept: o.allyAccept }); },
   send: () => { S.room.send('orders', orders()); S.sent = true; render(); },
   cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
+  shop: el => S.room.send('buy', { i: +el.dataset.fig, k: el.dataset.v }),
+  shopDone: () => S.room.send('shopDone'),
   betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
   lang: el => { setLang(el.dataset.v); render(); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
@@ -160,7 +161,7 @@ app.addEventListener('click', e => {
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'code') actions.join(); });
 
 // ---------- Bildschirme ----------
-const SCREENS = { start: startView, lobby: lobbyView, auswahl: pickView, tag: tagView, bilanz: bilanzView, nacht: nightView, morgen: morningView, ende: endView };
+const SCREENS = { start: startView, lobby: lobbyView, auswahl: pickView, tag: tagView, bilanz: bilanzView, vorbereitung: prepView, nacht: nightView, morgen: morningView, ende: endView };
 function render() {
   resetTips();
   const s = st(), phase = s ? s.phase : 'start';

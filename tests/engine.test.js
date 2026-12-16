@@ -59,42 +59,77 @@ test('mergeOrders: einig beim Heilziel → gilt; uneinig → keine Heilung', () 
 test('mergeOrders: jeder steuert nur die eigene Figur', () => {
   const m = toNight({ seed: 11, humans: ['erz'] });
   const o = E.mergeOrders(m, 'erz', [
-    { fig: 0, o: { target: -1, act: { 0: 'skill', 1: 'rest' }, buy: [{ k: 'weapon', i: 1 }, { k: 'food', i: 0 }], rush: [1] } },
+    { fig: 0, o: { target: -1, act: { 0: 'skill', 1: 'rest' }, rush: [1] } },
     { fig: 1, o: { target: -1, act: {} } },
   ]);
   assert.deepStrictEqual(o.act, { 0: 'skill' }, 'Befehl für fremde Figur wird ignoriert');
-  assert.deepStrictEqual(o.buy, [{ k: 'food', i: 0 }], 'Kauf für fremde Figur wird ignoriert');
   assert.strictEqual(o.rush, undefined);
 });
 
 test('mergeOrders: Bot-Platz folgt dem Menschen und gibt keine Gunst aus', () => {
   const m = toNight({ seed: 11, humans: ['erz'] });
-  const o = E.mergeOrders(m, 'erz', [{ fig: 0, o: { target: 0, act: { 0: 'rest' }, mentor: true, buy: [{ k: 'heal' }, { k: 'heal' }] } }, { fig: 1, o: null }]);
+  const o = E.mergeOrders(m, 'erz', [{ fig: 0, o: { target: 0, act: { 0: 'rest' }, mentor: true } }, { fig: 1, o: null }]);
   assert.strictEqual(o.target, 0);
   assert.ok(['skill', 'partner'].includes(o.act[1]));
   assert.strictEqual(o.mentor, true);
-  assert.deepStrictEqual(o.buy, [{ k: 'heal' }], 'Heil-Geschenk höchstens einmal');
+  assert.strictEqual(o.buy, undefined, 'nachts wird nichts mehr gekauft');
   assert.strictEqual(E.mergeOrders(m, 'erz', [{ fig: 0, o: null }, { fig: 1, o: null }]), null, 'kein Mensch → normale Bot-Befehle');
 });
 
 test('mergeOrders: ungültige Werte werden ignoriert', () => {
   const m = toNight({ seed: 11, humans: ['erz'] });
-  const o = E.mergeOrders(m, 'erz', [{ fig: 0, o: { target: 9, act: { 0: 'zaubern' }, buy: [{ k: 'gold', i: 0 }] } }]);
+  const o = E.mergeOrders(m, 'erz', [{ fig: 0, o: { target: 9, act: { 0: 'zaubern' } } }]);
   assert.strictEqual(o.target, -1);
   assert.deepStrictEqual(o.act, {});
-  assert.deepStrictEqual(o.buy, []);
 });
 
-test('zu viel Gunst ausgeben geht nicht', () => {
-  const m = toNight({ seed: 11, humans: ['erz'] });
-  const x = dist(m, 'erz'); x.gunst = 7; x.hunger = false;
-  const o = E.mergeOrders(m, 'erz', [
-    { fig: 0, o: { target: -1, act: {}, buy: [{ k: 'weapon', i: 0 }] } },
-    { fig: 1, o: { target: -1, act: {}, buy: [{ k: 'weapon', i: 1 }] } },
-  ]);
-  E.night(m, { erz: o });
-  assert.strictEqual(x.gunst, 1, 'nur ein Wurfmesser (6 Gunst) bezahlbar');
+// Vorbereitung (Jason, 14.12.): Start-Gunst, ein Kauf pro Figur, Vorrat, Sponsoren
+test('Start-Gunst und Training kosten Gunst statt Mentor', () => {
+  const m = E.newMatch({ seed: 41, humans: ['erz'] }), off = m.offers.erz;
+  const x = E.setPicks(m, 'erz', [off[0], off[1]], [0]);
+  assert.strictEqual(x.gunst, E.CFG.startGunst - E.CFG.trainCost);
+  assert.strictEqual(x.mentor, E.CFG.mentors);
+});
+
+test('zu viel Gunst ausgeben geht nicht; ein Kauf pro Figur', () => {
+  const m = E.newMatch({ seed: 42, humans: ['erz'] }), x = dist(m, 'erz'); x.gunst = 7;
+  const r = E.shop(m, [{ d: 'erz', i: 0, k: 'weapon' }, { d: 'erz', i: 1, k: 'weapon' }, { d: 'erz', i: 0, k: 'food' }], ['erz']);
+  assert.deepStrictEqual(r.filter(b => b.d === 'erz').map(b => b.ok), [true, false, false]);
+  assert.strictEqual(x.gunst, 1);
   assert.strictEqual(x.figs.filter(f => f.prep.weapon).length, 1);
+});
+
+test('Vorrat: wer zuerst kauft, bekommt es; Heiltrank heilt sofort', () => {
+  const m = E.newMatch({ seed: 43, humans: ['erz', 'sal'] });
+  m.stock.heal = 1;
+  const e = dist(m, 'erz'), s = dist(m, 'sal'); e.gunst = s.gunst = 20;
+  e.figs[0].hp = e.figs[0].maxHp * 0.5;
+  const r = E.shop(m, [{ d: 'erz', i: 0, k: 'heal' }, { d: 'sal', i: 0, k: 'heal' }], ['erz', 'sal']);
+  assert.deepStrictEqual(r.slice(0, 2).map(b => b.ok), [true, false]);
+  assert.strictEqual(m.stock.heal, 0);
+  assert.ok(Math.abs(e.figs[0].hp - e.figs[0].maxHp * (0.5 + E.CFG.shop.heal)) < 1e-6);
+  assert.strictEqual(E.canBuy(m, s, 1, 'heal'), 'vorrat');
+});
+
+test('Sponsoren: nach der Nacht Angebote zum halben Preis, je einmal', () => {
+  const m = toNight({ seed: 44, humans: ['erz'] }); E.night(m, {}); E.morning(m);
+  const x = dist(m, 'erz');
+  assert.strictEqual(x.sponsor.length, E.CFG.shop.sponsors);
+  const k = x.sponsor[0].k;
+  assert.strictEqual(E.priceFor(x, k), Math.ceil(E.CFG.gift[k] * E.CFG.shop.sponsorOff));
+  x.gunst = 50;
+  const i = x.figs.findIndex(f => f.state === 'aktiv');
+  assert.ok(E.shop(m, [{ d: 'erz', i, k }], ['erz'])[0].ok);
+  assert.strictEqual(E.priceFor(x, k), E.CFG.gift[k], 'Angebot verbraucht');
+});
+
+test('Hungersnot sperrt die nächste Vorbereitung', () => {
+  const m = toNight({ seed: 45, humans: ['erz'] }), x = dist(m, 'erz');
+  x.hunger = true; E.night(m, {}); E.morning(m); x.gunst = 50;
+  const i = x.figs.findIndex(f => f.state === 'aktiv');
+  assert.strictEqual(E.canBuy(m, x, i, 'food'), 'hunger');
+  E.shop(m, [], ['erz']);
+  assert.strictEqual(x.famine, false, 'gilt nur einmal');
 });
 
 test('Bündnis zwischen Menschen: gegenseitiges Angebot gilt sofort', () => {

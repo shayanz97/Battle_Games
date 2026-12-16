@@ -4,7 +4,6 @@
 const E = require('../engine/arena-engine.js');
 
 const ACTS = ['skill', 'rest', 'partner', 'rescue'];
-const MAX_BUY = 3;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Ein anderer, noch lebender Distrikt?
@@ -31,16 +30,9 @@ function cleanPicks(m, d, msg) {
 function cleanOrders(m, d, fig, msg) {
   const figs = [].concat(fig), x = m.districts.find(y => y.d === d);
   if (!isObj(msg) || !x) return null;
-  const o = { target: -1, act: {}, mentor: msg.mentor === true, buy: [], allyOffer: null, allyAccept: null };
+  const o = { target: -1, act: {}, mentor: msg.mentor === true, allyOffer: null, allyAccept: null }; // Käufe: Vorbereitung ('buy')
   if (Number.isInteger(msg.target) && msg.target >= 0 && msg.target < x.figs.length) o.target = msg.target;
   if (isObj(msg.act)) for (const f of figs) if (ACTS.includes(msg.act[f])) o.act[f] = msg.act[f];
-  if (Array.isArray(msg.buy)) {
-    for (const b of msg.buy.slice(0, MAX_BUY)) {
-      if (!isObj(b)) continue;
-      if (b.k === 'heal' && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
-      else if ((b.k === 'weapon' || b.k === 'food') && figs.includes(b.i)) o.buy.push({ k: b.k, i: b.i }); // nur für eigene Figuren
-    }
-  }
   if (msg.mark === null || otherAlive(m, d, msg.mark)) o.mark = msg.mark; // sonst: keine Meinung zum Ziel-Distrikt
   if (otherAlive(m, d, msg.allyOffer)) o.allyOffer = msg.allyOffer;
   if (otherAlive(m, d, msg.allyAccept)) o.allyAccept = msg.allyAccept;
@@ -48,4 +40,4 @@ function cleanOrders(m, d, fig, msg) {
   return o;
 }
 
-module.exports = { cleanPick, cleanPicks, cleanOrders, otherAlive, MAX_BUY };
+module.exports = { cleanPick, cleanPicks, cleanOrders, otherAlive };

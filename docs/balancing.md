@@ -66,3 +66,19 @@ Erste Messung ohne Ausgleich (Klassisch): Grünwald 14,7 %, Funkenwerk 35,3 %, m
 | max Minuten | 16.1 | 21.3 | 7.4 | 7.4 |
 
 Funkenwerk liegt im Klassisch-Modus knapp unter der 30-%-Grenze. Die Messung zeigt nur Bots; echte Spieler drücken die Knöpfe anders.
+
+## 2026-12-16 – Mentor mit Budget (Vorbereitung, Vorrat, Sponsoren)
+
+Start mit 10 Gunst, Training kostet 5 Gunst (statt eines Mentor-Einsatzes). Vor jedem Kampftag 15 s Vorbereitung: ein Gegenstand pro Figur (Werte in `CFG.gift` und `CFG.shop`). Vorrat für alle zusammen pro Match: 4 Wurfmesser, 4 Rüstungen, 3 Rauchbomben, 3 Heiltränke. Nachts wird nichts mehr gekauft. Bots kauften vorher jede Nacht mit 60 % ein Wurfmesser, jetzt ist es knapp: dadurch wird weniger Schaden gemacht und Matches dauern länger. Ausgleich: Grünwald-Karten × 1,03, Funkenwerk × 0,98.
+
+| | Klassisch vorher | Klassisch nachher | Schnell vorher | Schnell nachher |
+|---|---|---|---|---|
+| Erzhafen | 24.4 % | 23.8 % | 24.3 % | 23.7 % |
+| Grünwald | 22.8 % | 20.9 % | 26.2 % | 27.6 % |
+| Salzküste | 23.4 % | 27.9 % | 26.7 % | 26.8 % |
+| Funkenwerk | 29.4 % | 27.5 % | 22.8 % | 21.9 % |
+| Ø Tage | 8.7 | 9.4 | 4.0 | 4.0 |
+| Ø Minuten | 11.9 | 15.0 | 6.3 | 7.5 |
+| max Minuten | 21.3 | 29.9 | 7.4 | 8.4 |
+
+Erste gefallene Figur (1000 Seeds): Schnell Tag 2,9, Klassisch Tag 6,9. Minuten sind Obergrenzen (jede Vorbereitung und Nacht endet früher, wenn alle fertig sind). Der Klassisch-Modus ist damit deutlich länger als früher; Jason entscheidet nach Testrunde 2.

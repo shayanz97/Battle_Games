@@ -17,11 +17,11 @@ function makeRng(seed) {
 const CFG = {
   // Angriff 14.12.2026 um 25 % gesenkt (vorher N 18, F 15): Figuren sollen länger leben (Jasons Wahl)
   base: { N: { hp: 1000, atk: 13.5, as: 0.7, arm: 0.15, range: 1.0 }, F: { hp: 800, atk: 11.25, as: 0.8, arm: 0, range: 3.5 } },
-  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe
+  // Feinabstimmung pro Karte aus der Simulation (Faktor auf Leben und Angriff). 16.12.: Grünwald ×1,06, Funkenwerk ×0,96 nach Einführung der Taktik-Knöpfe; danach ×1,03 / ×0,98 nach der Vorbereitung
   mod: { e1:{hp:1.015,atk:0.95}, e2:{hp:1.115,atk:1.05}, e3:{hp:1.115,atk:1.05}, e4:{hp:1.115,atk:1.05}, e5:{hp:1.115,atk:1.2}, e6:{hp:1.215,atk:1.35}, e7:{hp:1.115,atk:1.05}, e8:{hp:1.265,atk:1.05},
-         g1:{atk:1.378,hp:1.187}, g2:{atk:1.378,hp:1.187}, g3:{atk:1.219,hp:1.06}, g4:{atk:1.378,hp:1.272}, g5:{atk:1.378,hp:1.145}, g6:{atk:1.378,hp:1.145}, g7:{atk:1.378,hp:1.145}, g8:{atk:1.378,hp:1.145},
+         g1:{atk:1.419,hp:1.223}, g2:{atk:1.419,hp:1.223}, g3:{atk:1.256,hp:1.092}, g4:{atk:1.419,hp:1.31}, g5:{atk:1.419,hp:1.179}, g6:{atk:1.419,hp:1.179}, g7:{atk:1.419,hp:1.179}, g8:{atk:1.419,hp:1.179},
          s1:{hp:0.9}, s2:{hp:1.05,atk:1.15}, s3:{hp:0.82}, s4:{hp:1.05}, s5:{hp:0.95,atk:1.0}, s6:{hp:1.0,atk:1.8}, s7:{hp:1.0,atk:1.3}, s8:{hp:0.95},
-         f1:{hp:0.912,atk:0.85}, f2:{hp:0.816,atk:0.926}, f3:{hp:1.104,atk:1.282}, f4:{hp:1.008,atk:1.042}, f5:{hp:0.912,atk:0.658}, f6:{hp:0.912,atk:0.926}, f7:{hp:0.912,atk:0.926}, f8:{hp:1.104,atk:0.926}, n5:{hp:1.1,atk:1.1} },
+         f1:{hp:0.894,atk:0.833}, f2:{hp:0.8,atk:0.907}, f3:{hp:1.082,atk:1.256}, f4:{hp:0.988,atk:1.021}, f5:{hp:0.894,atk:0.645}, f6:{hp:0.894,atk:0.907}, f7:{hp:0.894,atk:0.907}, f8:{hp:1.082,atk:0.907}, n5:{hp:1.1,atk:1.1} },
   tier: { G: 1.2, S: 1.0, B: 0.92 },
   quickHp: 0.7,
   speed: 1.5, dt: 0.1, dayLen: 20, radius: 5,
@@ -29,7 +29,15 @@ const CFG = {
   night: { heal20: 0.20, heal12: 0.12, repair: 0.06 },
   healerBonus: { heal20: 0.05, heal12: 0.03 }, // Heilkarten heben die Heilgrenze ihres Distrikts an (Frage 24, entschieden)
   mentorHeal: 0.15, train: 0.10, mentors: 2, // Mentor-Einsätze je Distrikt und Match (Training kostet einen)
-  gift: { food: 4, weapon: 6, heal: 8 },
+  // Gegenstände der Vorbereitung (Preise in Gunst). Jason, 14.12.: Spieler ist Mentor mit Budget
+  gift: { food: 4, weapon: 6, heal: 8, armor: 5, smoke: 5 },
+  startGunst: 10, trainCost: 5, // Gunst zum Start; Training (+train Angriff) kostet trainCost je Figur
+  shop: {
+    sec: 15,                                         // Länge der Vorbereitung vor jedem Kampftag
+    stock: { weapon: 4, armor: 4, smoke: 3, heal: 3 }, // Vorrat für alle Distrikte zusammen pro Match (Essen ohne Grenze)
+    heal: 0.15, armor: 0.10, smokeSec: 3,            // Heiltrank sofort, Rüstung = Schild zu Kampfbeginn, Rauchbombe = unsichtbar
+    sponsors: 2, sponsorOff: 0.5,                    // Sponsoren-Angebote je Distrikt und Nacht: so viele Gegenstände zu diesem Preisfaktor
+  },
   quickFinaleDay: 4,
   rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
   gunstKo: 2,
@@ -157,7 +165,8 @@ function makeFigs(d, picks, train, hpMul) {
 function setPicks(m, d, picks, train) {
   const x = m.districts.find(y => y.d === d);
   x.figs = makeFigs(d, picks, train, m.mode === 'quick' ? CFG.quickHp : 1);
-  x.mentor = CFG.mentors - train.length;
+  x.mentor = CFG.mentors;
+  x.gunst = CFG.startGunst - CFG.trainCost * train.length;
   return x;
 }
 // Werte einer Karte für die Anzeige
@@ -175,13 +184,13 @@ function newMatch(opt = {}) {
     const roll = rng();
     const train = roll < 0.15 ? [0, 1] : roll < 0.55 ? [CARD[picks[0]].tier <= CARD[picks[1]].tier ? 0 : 1] : [];
     const figs = makeFigs(d, picks, train, hpMul);
-    return { d, k, figs, points: 0, gunst: 0, mentor: CFG.mentors - train.length, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
+    return { d, k, figs, points: 0, gunst: CFG.startGunst - CFG.trainCost * train.length, mentor: CFG.mentors, sponsor: [], famine: false, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
   });
   // Mehrspieler: opt.humans = Liste der Distrikte mit menschlichen Spielern (z. B. ['erz', 'sal'])
   (opt.humans || []).forEach(d => { const x = districts.find(y => y.d === d); if (x) x.isHuman = true; });
   // Super Gun ist im normalen Spiel aus (spätere Überraschung) und kann pro Match eingeschaltet werden
   const weapon = opt.fuellhorn ? { x: 0, y: 0, holder: null } : null;
-  return { rng, mode, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
+  return { rng, mode, stock: { ...CFG.shop.stock }, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
 }
 const aliveDistricts = m => m.districts.filter(x => x.alive);
 const pct = f => f.hp / f.maxHp;
@@ -221,6 +230,8 @@ function setupDay(m) {
       if (f.c.ab === 'shield') f.shield += CFG.ab.shield * f.maxHp;
       if (f.prep.repairShield) f.shield += CFG.prep.repairShield * f.maxHp;
       if (f.prep.camo) f.camo = CFG.prep.camoSec;
+      if (f.prep.armor) f.shield += CFG.shop.armor * f.maxHp;
+      if (f.prep.smoke) f.camo = Math.max(f.camo, CFG.shop.smokeSec);
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
       f.retreat = 0; f.spec = null; f.usedRetreat = false; f.usedSpecial = false; f.auto = !x.isHuman;
@@ -410,7 +421,7 @@ function scoreDay(m, b) {
   }
   if (b.ev === 'kaelte') alive.forEach(x => { x.kaelte = true; });
   if (b.ev === 'hunger') alive.forEach(x => { x.hunger = true; });
-  m.durationSec += CFG.nightSec + 5 + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
+  m.durationSec += CFG.nightSec + 5 + CFG.shop.sec + Math.min(b.t, b.finale ? 120 : CFG.dayLen) + 8;
   return res;
 }
 const lifeSum = x => x.figs.filter(f => f.state !== 'gefallen').reduce((s, f) => s + f.hp, 0);
@@ -425,11 +436,11 @@ function capFor(m, x, alive) {
   return c;
 }
 // Nachtbefehle, wie ein Bot sie gibt (auch Vorschlag für den Spieler)
-// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'|'rescue'}, mentor, buy: [{k:'heal'|'weapon'|'food', i}], mark, allyOffer }
+// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'|'rescue'}, mentor, mark, allyOffer } (Käufe: shop, vor dem Kampf)
 function botOrders(m, x, alive, noBuy) {
   const rng = m.rng, act = x.figs.filter(f => f.state === 'aktiv');
   const target = act.filter(f => pct(f) > CFG.exhausted && pct(f) < 0.97).sort((a, c) => pct(a) - pct(c))[0] || null;
-  const o = { target: target ? x.figs.indexOf(target) : -1, act: {}, mentor: false, buy: [], mark: x.mark, allyOffer: null };
+  const o = { target: target ? x.figs.indexOf(target) : -1, act: {}, mentor: false, mark: x.mark, allyOffer: null };
   const mul = x.kaelte ? 0.5 : 1, cap = target ? capFor(m, x, alive) * target.maxHp : 0;
   let healed = 0; const add = a => { healed = Math.min(cap, healed + a * mul); };
   const down = rescuable(x), saver = down && act[0];
@@ -446,13 +457,55 @@ function botOrders(m, x, alive, noBuy) {
   if (m.weapon && !m.weapon.holder) { const nah = act.filter(f => f.c.role === 'N'); if (nah.length && rng() < 0.5) o.rush = [x.figs.indexOf(rng.pick(nah))]; }
   if (noBuy) return o;
   if (target && healed < cap - 1 && x.mentor > 0 && pct(target) < 0.4) { o.mentor = true; add(CFG.mentorHeal * target.maxHp); }
-  let g = x.gunst;
-  if (target && healed < cap - 1 && !x.hunger && g >= CFG.gift.heal && pct(target) < 0.5) { o.buy.push({ k: 'heal' }); g -= CFG.gift.heal; }
-  if (!x.hunger && act.length) {
-    if (g >= CFG.gift.weapon && rng() < 0.6) o.buy.push({ k: 'weapon', i: x.figs.indexOf(act.slice().sort((a, c) => c.atk - a.atk)[0]) });
-    else if (g >= CFG.gift.food && rng() < 0.3) o.buy.push({ k: 'food', i: x.figs.indexOf(rng.pick(act)) });
-  }
   return o;
+}
+/* ---------- Vorbereitung: Einkauf vor dem Kampf (ein Gegenstand pro Figur) ---------- */
+const inStock = (m, k) => !(k in m.stock) || m.stock[k] > 0;
+// Preis eines Gegenstands für einen Distrikt (Sponsoren-Angebot, solange unbenutzt)
+function priceFor(x, k) {
+  const sp = (x.sponsor || []).find(o => o.k === k && !o.used);
+  return sp ? Math.ceil(CFG.gift[k] * CFG.shop.sponsorOff) : CFG.gift[k];
+}
+// Kann Figur i des Distrikts den Gegenstand k jetzt kaufen? Rückgabe: Grund ('' = ja)
+function canBuy(m, x, i, k) {
+  const f = x && x.figs[i];
+  if (!f || !(k in CFG.gift)) return 'ungueltig';
+  if (!x.alive || f.state !== 'aktiv') return 'figur';
+  if (x.famine) return 'hunger';
+  if (f.boughtDay === m.day + 1) return 'schon';
+  if (!inStock(m, k)) return 'vorrat';
+  if (x.gunst < priceFor(x, k)) return 'gunst';
+  return '';
+}
+function buy(m, x, i, k) {
+  if (canBuy(m, x, i, k)) return false;
+  const f = x.figs[i], price = priceFor(x, k), sp = (x.sponsor || []).find(o => o.k === k && !o.used);
+  if (sp) sp.used = true;
+  x.gunst -= price; f.boughtDay = m.day + 1;
+  if (k in m.stock) { m.stock[k]--; m.log.push({ k: 'kauf', day: m.day + 1, d: x.d, card: f.id, item: k, left: m.stock[k] }); }
+  if (k === 'heal') f.hp = Math.min(f.maxHp, f.hp + CFG.shop.heal * f.maxHp); else f.prep[k] = true;
+  return true;
+}
+// Wie ein Bot einkauft (auch für Distrikte, deren Menschen nichts gewählt haben)
+function botShop(m, x) {
+  const rng = m.rng, list = [];
+  x.figs.forEach((f, i) => {
+    if (f.state !== 'aktiv') return;
+    const r = rng();
+    const want = pct(f) < 0.5 ? 'heal' : r < 0.45 ? 'weapon' : r < 0.65 ? 'armor' : r < 0.75 ? 'smoke' : r < 0.95 ? 'food' : null;
+    if (want) list.push({ i, k: want });
+  });
+  return list;
+}
+// Vorbereitung auswerten. buys: Käufe der Menschen in der Reihenfolge, in der sie kamen ([{ d, i, k }], wer zuerst kommt, kauft zuerst);
+// humanDs: Distrikte, deren Menschen selbst einkaufen (dort kauft kein Bot). Alle anderen lebenden Distrikte kaufen danach wie Bots.
+function shop(m, buys = [], humanDs = []) {
+  const res = [];
+  for (const b of buys) { const x = m.districts.find(y => y.d === b.d); if (x) res.push({ ...b, ok: buy(m, x, b.i, b.k) }); }
+  const bots = m.rng.shuffle(aliveDistricts(m).filter(x => !humanDs.includes(x.d)));
+  for (const x of bots) for (const b of botShop(m, x)) res.push({ d: x.d, ...b, ok: buy(m, x, b.i, b.k) });
+  aliveDistricts(m).forEach(x => { x.famine = false; });
+  return res;
 }
 // Vorschau: wie viel würden diese Befehle heilen?
 function previewHeal(m, x, o) {
@@ -467,7 +520,6 @@ function previewHeal(m, x, o) {
     else if (a === 'partner' && f !== target) sum += CFG.partner * target.maxHp;
   });
   if (o.mentor && x.mentor > 0) sum += CFG.mentorHeal * target.maxHp;
-  if ((o.buy || []).some(b => b.k === 'heal') && !x.hunger) sum += CFG.night.heal20 * target.maxHp;
   return { healed: Math.min(cap, sum * mul, target.maxHp - target.hp), raw: sum * mul, cap, capPct };
 }
 // Partner retten: kritische Figur des Distrikts, die noch nie gerettet wurde (sonst null)
@@ -494,13 +546,6 @@ function applyOrders(m, x, o, alive) {
     else if (a === 'partner') { if (target && f !== target) add(CFG.partner * target.maxHp); }
   });
   if (o.mentor && x.mentor > 0 && target) { x.mentor--; add(CFG.mentorHeal * target.maxHp); }
-  for (const b of o.buy || []) {
-    if (x.hunger) break;
-    const f = b.i !== undefined ? x.figs[b.i] : null;
-    if (b.k === 'heal' && target && x.gunst >= CFG.gift.heal) { x.gunst -= CFG.gift.heal; add(CFG.night.heal20 * target.maxHp); }
-    else if (b.k === 'weapon' && f && f.state === 'aktiv' && x.gunst >= CFG.gift.weapon) { x.gunst -= CFG.gift.weapon; f.prep.weapon = true; }
-    else if (b.k === 'food' && f && f.state === 'aktiv' && x.gunst >= CFG.gift.food) { x.gunst -= CFG.gift.food; f.prep.food = true; }
-  }
   const gain = target ? Math.min(target.maxHp - target.hp, healed) : 0;
   if (target) { target.hp += gain; m.healTotal = (m.healTotal || 0) + gain; }
   (o.rush || []).forEach(i => { const f = x.figs[i]; if (f && f.state === 'aktiv' && m.weapon && !m.weapon.holder) f.prep.rush = true; });
@@ -531,7 +576,9 @@ function night(m, ordersBy = {}) {
       const o = ordersBy[x.d] || botOrders(m, x, alive);
       res.perDistrict[x.d] = applyOrders(m, x, o, alive);
     }
-    x.kaelte = false; x.hunger = false;
+    x.famine = x.hunger; x.kaelte = false; x.hunger = false;
+    // Sponsoren für die Vorbereitung morgen: Gegenstände zum halben Preis, nur was es noch gibt
+    x.sponsor = rng.shuffle(Object.keys(CFG.gift).filter(k => inStock(m, k))).slice(0, CFG.shop.sponsors).map(k => ({ k, used: false }));
     if (x.lock > 0) x.lock--;
   }
   // Bündnisse für morgen: zuerst zwischen Menschen, dann Angebote von Menschen an Bots,
@@ -586,18 +633,13 @@ function mergeOrders(m, d, parts) {
   const own = (p, i) => i === p.fig;
   let target = agree('target');
   if (typeof target !== 'number' || !x.figs[target]) target = -1;
-  const o = { target, act: {}, mentor: false, buy: [], mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
+  const o = { target, act: {}, mentor: false, mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
     if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a; }
     else o.act[p.fig] = f.state === 'aktiv' && rescuable(x) ? 'rescue' : HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
   });
   if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
-  humans.forEach(p => list(p.o.buy).forEach(b => {
-    if (!b || typeof b !== 'object') return;
-    if (b.k === 'heal' && target >= 0 && !o.buy.some(c => c.k === 'heal')) o.buy.push({ k: 'heal' });
-    else if ((b.k === 'weapon' || b.k === 'food') && own(p, b.i)) o.buy.push({ k: b.k, i: b.i });
-  }));
   const rush = humans.flatMap(p => list(p.o.rush).filter(i => own(p, i)));
   if (rush.length) o.rush = rush;
   return o;
@@ -653,6 +695,7 @@ function finaleEnd(m) {
 // Restliches Match nur mit Bots durchspielen (Reihenfolge: Tag, Bilanz, Nacht, Morgen)
 function runRest(m) {
   for (let g = 0; g < 30 && !m.ended; g++) {
+    shop(m);
     const b = setupDay(m);
     runDay(m, b);
     scoreDay(m, b);
@@ -665,6 +708,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { shop, buy, canBuy, priceFor, botShop, command, rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

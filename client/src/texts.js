@@ -57,9 +57,11 @@ export function actText(a, C, who) {
 // Geschenke: Wirkung (Preis steht in C.gift); who = Name der Figur, sonst „deine Figur“
 export function giftText(k, C, who) {
   who = who || t('giftText.you');
-  if (k === 'heal') return t('giftText.heal', { pct: pct(C.night.heal20) });
+  if (k === 'heal') return t('giftText.heal', { who, pct: pct(C.shop.heal) });
   if (k === 'weapon') return t('giftText.weapon', { who, pct: pct(C.prep.weapon - 1) });
   if (k === 'food') return t('giftText.food', { who, pct: pct(C.prep.food - 1) });
+  if (k === 'armor') return t('giftText.armor', { who, pct: pct(C.shop.armor) });
+  if (k === 'smoke') return t('giftText.smoke', { who, sec: num(C.shop.smokeSec) });
   return '';
 }
 // Log-Zeile aus einem Engine-Ereignis ({ k, day, … }); alte Text-Zeilen bleiben, wie sie sind
@@ -70,6 +72,7 @@ export function logText(e, cardFallback = id => id) {
   const own = hasOwn('log.' + e.k), dn = d => (own ? districtName(d) : de['district.' + d] || d);
   return t('log.' + e.k, {
     day: e.day, from: dn(e.from), to: dn(e.to), d: dn(e.d),
+    item: e.item ? giftName(e.item) : '', left: e.left ?? '',
     card: e.card ? (own ? cardName(e.card, cardFallback(e.card)) : cardFallback(e.card)) : '', bonus: e.bonus !== undefined ? (own ? pct(e.bonus) : Math.round(e.bonus * 100) + ' %') : '',
   });
 }

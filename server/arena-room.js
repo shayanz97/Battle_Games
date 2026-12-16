@@ -21,7 +21,7 @@ const MODES = ['quick', 'classic'];
 // Phasenlängen in ms. Dieselben Zeiten rechnet die Engine in m.durationSec (scoreDay).
 // tick = echte Zeit pro stepDay (CFG.dt = 0,1 s Spielzeit), steps = Kampfschritte pro tick (1 = Echtzeit).
 // Tests verkürzen die Zeiten und erhöhen steps (Zeitraffer); die Colyseus-Uhr löst nur etwa 50 ms auf.
-const TIMING = { auswahl: 30000, bilanz: 8000, nacht: E.CFG.nightSec * 1000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
+const TIMING = { auswahl: 30000, bilanz: 8000, nacht: E.CFG.nightSec * 1000, vorbereitung: E.CFG.shop.sec * 1000, morgen: 5000, tick: E.CFG.dt * 1000, steps: 1 };
 // Höchstens so viele Nachrichten pro Sekunde je Client, sonst wird er getrennt (Schutz gegen Fluten)
 const MAX_MSG_PER_SEC = 20;
 // So lange darf sich ein Client nach einem Abbruch automatisch neu verbinden (Sekunden)
@@ -187,6 +187,23 @@ class ArenaRoom extends Room {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || p.level < LEVEL.buendnis) return;
       E.betray(this.match, this.battle, p.district);
+    });
+    // Vorbereitung: einen Gegenstand für eine eigene Figur kaufen ({ i, k }). Sofort gültig: wer zuerst kauft, bekommt ihn.
+    this.onMessage('buy', (client, msg) => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'vorbereitung' || !p || !this.decides(p) || !msg || typeof msg !== 'object') return;
+      const i = p.both ? msg.i : p.fig, x = this.districtOf(p);
+      if (!(i === 0 || i === 1) || typeof msg.k !== 'string' || !Object.hasOwn(E.CFG.gift, msg.k)) return client.send('rejected', { type: 'buy' });
+      if (!E.buy(this.match, x, i, msg.k)) return client.send('rejected', { type: 'buy', why: E.canBuy(this.match, x, i, msg.k) });
+      this.shopped.add(p.district);
+      this.sendBoards();
+    });
+    // Vorbereitung: fertig (oder nichts kaufen)
+    this.onMessage('shopDone', client => {
+      const p = this.state.players.get(client.sessionId);
+      if (this.state.phase !== 'vorbereitung' || !p) return;
+      p.ready = true; this.shopped.add(p.district);
+      this.checkReady();
     });
     // Tag: Taktik für die eigene Figur ({ fig, k: 'retreat' | 'special' }), je Figur und Tag einmal (prüft die Engine)
     this.onMessage('cmd', (client, msg) => {
@@ -377,7 +394,7 @@ class ArenaRoom extends Room {
   // Haben alle verbundenen Spieler, die in dieser Phase etwas eingeben können, abgegeben? Dann sofort weiter.
   checkReady() {
     const ph = this.state.phase;
-    if (ph !== 'auswahl' && ph !== 'nacht') return;
+    if (ph !== 'auswahl' && ph !== 'nacht' && ph !== 'vorbereitung') return;
     const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.decides(p)));
     if (need.length && need.every(p => p.ready)) this.endPhase(ph);
   }
@@ -411,9 +428,22 @@ class ArenaRoom extends Room {
       const train = [0, 1].filter(i => this.picks[d][i] && this.train[d][i]);
       E.setPicks(m, d, picks, train);
     }
-    this.startDay();
+    this.startPrep();
   }
 
+  // Vorbereitung vor jedem Kampftag: Menschen kaufen selbst, für alle anderen Distrikte kauft am Ende ein Bot
+  startPrep() {
+    this.shopped = new Set();
+    const anyone = [...this.state.players.values()].some(p => this.decides(p));
+    this.setPhase('vorbereitung', anyone ? TIMING.vorbereitung : TIMING.morgen, () => this.endPrep());
+    this.sendBoards();
+  }
+  endPrep() {
+    // Distrikte mit einem Menschen, der selbst entscheidet, kaufen nur, was er gekauft hat (Bot-Platz gibt keine Gunst aus)
+    const humanDs = [...this.state.players.values()].filter(p => this.decides(p)).map(p => p.district);
+    E.shop(this.match, [], humanDs);
+    this.startDay();
+  }
   startDay() {
     const m = this.match;
     const b = this.battle = E.setupDay(m);
@@ -481,7 +511,7 @@ class ArenaRoom extends Room {
   startMorning() {
     const m = this.match;
     this.fallen = E.morning(m);
-    this.setPhase('morgen', TIMING.morgen, () => (m.ended ? this.finish() : this.startDay()));
+    this.setPhase('morgen', TIMING.morgen, () => (m.ended ? this.finish() : this.startPrep()));
     const nr = this.nightResult || {};
     this.sendBoards({
       fallen: this.fallen.map(f => ({ k: V.figKey(m, f), d: f.d, name: f.c.name })), // Gongschlag
@@ -527,7 +557,7 @@ class ArenaRoom extends Room {
   sendLiveNight(id, p, o) {
     const seat = this.seatOf[p.district], partner = seat && seat[1 - p.fig];
     const c = partner && this.clients.getById(partner);
-    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null, act: (o.act && o.act[p.fig]) || null, buy: (o.buy || []).map(b => b.k) });
+    if (c) c.send('partnerOrders', { name: p.name, target: o.target, mark: o.mark, allyOffer: o.allyOffer || null, allyAccept: o.allyAccept || null, act: (o.act && o.act[p.fig]) || null });
     if (typeof o.allyOffer === 'string' && o.allyOffer !== p.district && this.seatOf[o.allyOffer])
       for (const tid of this.seatOf[o.allyOffer]) { const tc = tid && this.clients.getById(tid); if (tc) tc.send('allyOffer', { from: p.district, name: p.name }); }
   }
