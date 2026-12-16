@@ -32,3 +32,19 @@ Jason: das Spiel ist zu schnell, Figuren sterben zu früh. Änderung: Grundangri
 | max Minuten | 8.9 | 14.8 | 6.4 | 7.4 |
 
 Zusatzmessung (1000 Seeds, eigenes Skript): erste gefallene Figur im Schnitt an Tag 1,7 → 2,3 (Schnell) und 2,9 → 4,3 (Klassisch). Der Schnell-Modus bleibt bei 4 Tagen, weil das Finale fest an Tag 4 liegt. Minuten sind Obergrenzen: ist eine Nacht früher fertig (alle bereit), wird das Match kürzer.
+
+## 2026-12-16 – Partner retten, Gunst für K.o.
+
+Kritische Figur kann nachts vom Partner gerettet werden (15 % Leben, einmal pro Figur, +2 Gunst), jeder K.o. bringt +2 Gunst. Bots retten immer, wenn es geht.
+
+| | Klassisch vorher | Klassisch nachher | Schnell vorher | Schnell nachher |
+|---|---|---|---|---|
+| Erzhafen | 23.4 % | 23.1 % | 25.7 % | 25.3 % |
+| Grünwald | 22.9 % | 23.4 % | 24.7 % | 24.6 % |
+| Salzküste | 25.5 % | 25.3 % | 26.3 % | 24.9 % |
+| Funkenwerk | 28.1 % | 28.2 % | 23.4 % | 25.3 % |
+| Ø Tage | 7.5 | 7.7 | 4.0 | 4.0 |
+| Ø Minuten | 10.3 | 10.5 | 6.1 | 6.1 |
+| max Minuten | 14.8 | 16.1 | 7.4 | 7.4 |
+
+Erste gefallene Figur (1000 Seeds): Schnell Tag 2,3 → 2,8, Klassisch 4,3 → 5,3.

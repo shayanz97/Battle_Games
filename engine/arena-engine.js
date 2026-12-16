@@ -31,6 +31,8 @@ const CFG = {
   mentorHeal: 0.15, train: 0.10, mentors: 2, // Mentor-Einsätze je Distrikt und Match (Training kostet einen)
   gift: { food: 4, weapon: 6, heal: 8 },
   quickFinaleDay: 4,
+  rescue: { hp: 0.15, gunst: 2 }, // Partner retten: kritische Figur kommt mit 15 % Leben zurück, einmal pro Figur und Match; Retter-Distrikt +2 Gunst (Jason, 14.12.)
+  gunstKo: 2, // zusätzliche Gunst für jeden K.o. am Tag (Jason, 14.12.)
   nightSec: 45, // Länge der Nacht in Sekunden (Server-Timer und Matchdauer), 14.12.2026 von 30 auf 45
   edgeDps: 10, // Schaden pro Sekunde außerhalb des (schrumpfenden) Arena-Rands; Figuren laufen von selbst nach innen
   fuellhornBonus: 0.15, // Super Gun aus der Mitte: dauerhaft +15 % Schaden für den Träger
@@ -327,7 +329,7 @@ function scoreDay(m, b) {
   sorted.forEach((x, i) => { const same = sorted.findIndex(y => Math.abs(taken(y) - taken(x)) < 1e-6); res[x.d] = 4 - same; });
   const maxDealt = Math.max(...alive.map(dealt));
   alive.forEach(x => { if (dealt(x) === maxDealt && maxDealt > 0) res[x.d]++; });
-  b.kos.forEach(d => { if (res[d] !== undefined) res[d]++; });
+  b.kos.forEach(d => { if (res[d] !== undefined) { res[d]++; m.districts.find(y => y.d === d).gunst += CFG.gunstKo; } });
   alive.forEach(x => {
     x.points += res[x.d];
     const low = alive.slice().sort((a, c) => lifeSum(a) - lifeSum(c));
@@ -356,15 +358,17 @@ function capFor(m, x, alive) {
   return c;
 }
 // Nachtbefehle, wie ein Bot sie gibt (auch Vorschlag für den Spieler)
-// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'}, mentor, buy: [{k:'heal'|'weapon'|'food', i}], mark, allyOffer }
+// Format: { target: Index der Figur, die geheilt wird (-1 = keine), act: {Index: 'skill'|'rest'|'partner'|'rescue'}, mentor, buy: [{k:'heal'|'weapon'|'food', i}], mark, allyOffer }
 function botOrders(m, x, alive, noBuy) {
   const rng = m.rng, act = x.figs.filter(f => f.state === 'aktiv');
   const target = act.filter(f => pct(f) > CFG.exhausted && pct(f) < 0.97).sort((a, c) => pct(a) - pct(c))[0] || null;
   const o = { target: target ? x.figs.indexOf(target) : -1, act: {}, mentor: false, buy: [], mark: x.mark, allyOffer: null };
   const mul = x.kaelte ? 0.5 : 1, cap = target ? capFor(m, x, alive) * target.maxHp : 0;
   let healed = 0; const add = a => { healed = Math.min(cap, healed + a * mul); };
+  const down = rescuable(x), saver = down && act[0];
   act.forEach(f => {
     const i = x.figs.indexOf(f);
+    if (f === saver) { o.act[i] = 'rescue'; return; }
     if (target && healed < cap - 1) {
       if (HEAL_SKILLS[f.c.night]) { o.act[i] = 'skill'; add(CFG.night[f.c.night] * target.maxHp); }
       else if (f === target) { o.act[i] = 'rest'; add(CFG.rest * target.maxHp); }
@@ -399,6 +403,14 @@ function previewHeal(m, x, o) {
   if ((o.buy || []).some(b => b.k === 'heal') && !x.hunger) sum += CFG.night.heal20 * target.maxHp;
   return { healed: Math.min(cap, sum * mul, target.maxHp - target.hp), raw: sum * mul, cap, capPct };
 }
+// Partner retten: kritische Figur des Distrikts, die noch nie gerettet wurde (sonst null)
+const rescuable = x => x.figs.find(f => f.state === 'kritisch' && !f.rescued) || null;
+function rescue(m, x, by) {
+  const f = rescuable(x); if (!f || f === by) return null;
+  f.state = 'aktiv'; f.hp = CFG.rescue.hp * f.maxHp; f.rescued = true; x.gunst += CFG.rescue.gunst;
+  m.log.push({ k: 'rettung', day: m.day, d: x.d, card: f.id, by: by.id });
+  return f;
+}
 function applyOrders(m, x, o, alive) {
   const mul = x.kaelte ? 0.5 : 1, act = x.figs.filter(f => f.state === 'aktiv');
   let target = o.target >= 0 ? x.figs[o.target] : null;
@@ -410,7 +422,8 @@ function applyOrders(m, x, o, alive) {
     if (a === 'skill') {
       if (HEAL_SKILLS[f.c.night]) { if (target) { add(CFG.night[f.c.night] * target.maxHp); if (f.c.night === 'repair') target.prep.repairShield = true; } }
       else prepare(f);
-    } else if (a === 'rest') { if (f === target) add(CFG.rest * f.maxHp); }
+    } else if (a === 'rescue') rescue(m, x, f);
+    else if (a === 'rest') { if (f === target) add(CFG.rest * f.maxHp); }
     else if (a === 'partner') { if (target && f !== target) add(CFG.partner * target.maxHp); }
   });
   if (o.mentor && x.mentor > 0 && target) { x.mentor--; add(CFG.mentorHeal * target.maxHp); }
@@ -509,8 +522,8 @@ function mergeOrders(m, d, parts) {
   const o = { target, act: {}, mentor: false, buy: [], mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null };
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
-    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner') o.act[p.fig] = a; }
-    else o.act[p.fig] = HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
+    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a; }
+    else o.act[p.fig] = f.state === 'aktiv' && rescuable(x) ? 'rescue' : HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
   });
   if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
   humans.forEach(p => list(p.o.buy).forEach(b => {
@@ -585,6 +598,6 @@ function runRest(m) {
 }
 function playMatch(opt = {}) { return runRest(newMatch(opt)); }
 
-const api = { CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
+const api = { rescuable, CFG, CARDS, CARD, D, DNAME, EVENTS, makeRng, newMatch, makeOffers, botPick, fillPicks, setPicks, cardStats, pickEvent, setupDay, stepDay, runDay, scoreDay, capFor, botOrders, previewHeal, night, betray, mergeOrders, validPicks, morning, finaleEnd, runRest, playMatch, aliveDistricts, lifeSum, pct };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ArenaEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -38,7 +38,10 @@ export function nightView() {
   const actOpts = (f, i, cur) => {
     const [skillName, skillText] = nightText(E.CARD[f.id].night, C), fa = i === null ? '' : ` data-fig="${i}"`;
     const opt = (a, name, text) => `<button class="opt ${cur === a ? 'on' : ''}" data-a="act" data-v="${a}"${fa}><b>${esc(name)}</b>${text ? `<small>${esc(text)}</small>` : ''}</button>`;
-    return `<div class="opts">${opt('skill', skillName, skillText)}${opt('rest', actName('rest'), actText('rest', C))}${opt('partner', actName('partner'), actText('partner', C))}</div>`;
+    // Liegt die andere Figur kritisch und wurde noch nie gerettet, kann diese Figur sie retten
+    const down = x.figs.find(g => g !== f && g.state === 'kritisch' && !g.rescued);
+    const save = down ? opt('rescue', actName('rescue'), actText('rescue', C, figName(down))) : '';
+    return `${down ? tip('retten', t('night.tipRescue', { name: esc(figName(down)), pct: pct(C.rescue.hp) })) : ''}<div class="opts">${save}${opt('skill', skillName, skillText)}${opt('rest', actName('rest'), actText('rest', C))}${opt('partner', actName('partner'), actText('partner', C))}</div>`;
   };
   const figBlock = (f, i, cur) => `${figLine(f)}${f.state === 'aktiv' ? `<p class="hint">${t('night.whatDoes', { name: esc(figName(f)) })}</p>${actOpts(f, i, cur)}` : `<p class="hint">${t('night.cannot', { name: esc(figName(f)), state: esc(stateName(f.state)) })}</p>`}`;
   const noneOr = list => [[null, t('night.none')], ...list];

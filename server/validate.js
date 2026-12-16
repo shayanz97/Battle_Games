@@ -3,7 +3,7 @@
 // jeder Spieler darf nur für seinen Distrikt und nur für seine eigene Figur entscheiden.
 const E = require('../engine/arena-engine.js');
 
-const ACTS = ['skill', 'rest', 'partner'];
+const ACTS = ['skill', 'rest', 'partner', 'rescue'];
 const MAX_BUY = 3;
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 

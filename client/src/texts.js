@@ -48,9 +48,10 @@ export function nightText(n, C) {
   }
 }
 // Nacht-Aktion der eigenen Figur: Wirkung (die Nachtfähigkeit selbst beschreibt nightText)
-export function actText(a, C) {
+export function actText(a, C, who) {
   if (a === 'rest') return t('actText.rest', { pct: pct(C.rest) });
   if (a === 'partner') return t('actText.partner', { pct: pct(C.partner) });
+  if (a === 'rescue') return t('actText.rescue', { name: who || '', pct: pct(C.rescue.hp), gunst: C.rescue.gunst });
   return '';
 }
 // Geschenke: Wirkung (Preis steht in C.gift); who = Name der Figur, sonst „deine Figur“

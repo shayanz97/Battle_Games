@@ -142,3 +142,41 @@ test('ganzes Match mit 4 menschlichen Distrikten zu je 2 Spielern läuft durch',
     assert.ok(m.ended && m.winner, mode + ': Match endet mit Sieger');
   }
 });
+
+// Partner retten (Jason, 14.12.)
+function downOne(m, d, i) { const f = dist(m, d).figs[i]; f.hp = 0; f.state = 'kritisch'; return f; }
+
+test('Partner retten: kritische Figur steht mit Rettungs-Leben auf, Distrikt bekommt Gunst', () => {
+  const m = toNight({ seed: 11, humans: ['erz'] }), x = dist(m, 'erz'), f = downOne(m, 'erz', 1), g0 = x.gunst;
+  E.night(m, { erz: { target: -1, act: { 0: 'rescue' }, buy: [] } });
+  E.morning(m);
+  assert.strictEqual(f.state, 'aktiv');
+  assert.strictEqual(Math.round(f.hp), Math.round(E.CFG.rescue.hp * f.maxHp));
+  assert.strictEqual(x.gunst, g0 + E.CFG.rescue.gunst);
+  assert.ok(m.log.some(e => e.k === 'rettung' && e.d === 'erz'));
+});
+
+test('Partner retten: nur einmal pro Figur, ohne Rettung fällt sie am Morgen', () => {
+  const m = toNight({ seed: 12, humans: ['erz'] }), f = downOne(m, 'erz', 0);
+  f.rescued = true;
+  E.night(m, { erz: { target: -1, act: { 1: 'rescue' }, buy: [] } });
+  E.morning(m);
+  assert.strictEqual(f.state, 'gefallen');
+});
+
+test('Partner retten: Bots und Bot-Platz retten von selbst', () => {
+  const m = toNight({ seed: 13 }), x = dist(m, 'gru');
+  downOne(m, 'gru', 0);
+  assert.strictEqual(E.botOrders(m, x, E.aliveDistricts(m), true).act[1], 'rescue');
+  const o = E.mergeOrders(m, 'gru', [{ fig: 0, o: { target: -1, act: {} } }, { fig: 1, o: null }]);
+  assert.strictEqual(o.act[1], 'rescue');
+});
+
+test('K.o. bringt zusätzliche Gunst', () => {
+  const m = E.newMatch({ seed: 21 }), b = E.setupDay(m); E.runDay(m, b);
+  const before = Object.fromEntries(m.districts.map(x => [x.d, x.gunst]));
+  b.kos = ['sal'];
+  const res = E.scoreDay(m, b), x = dist(m, 'sal');
+  const votes = x.gunst - before.sal - res.sal - E.CFG.gunstKo;
+  assert.ok(votes >= 1 && votes <= 3, 'Rest sind die Stimmen (1–3)');
+});
