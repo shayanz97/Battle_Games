@@ -13,6 +13,7 @@ export function menuView() {
     <button data-a="fb">${t('menu.feedback')}</button>
     <button data-a="menu">${t('menu.continue')}</button>
     ${langSwitch()}
+    <p class="version">v${__APP_VERSION__}</p>
     ${inMatch ? `<button class="danger" data-a="quit">${t('menu.quit')}</button><p class="hint">${t('menu.quitHint')}</p>`
       : `<button class="danger" data-a="leave">${t('menu.leave')}</button>`}
     </section></main>`;

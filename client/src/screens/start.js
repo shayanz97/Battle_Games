@@ -17,6 +17,7 @@ export function startView() {
       <button data-a="join" ${S.busy ? 'disabled' : ''}>${t('start.join')}</button></div>
     <button class="link" data-a="lex">${t('start.rules')}</button>
     ${langSwitch()}
+    <p class="version">v${__APP_VERSION__}</p>
   </section>`;
 }
 

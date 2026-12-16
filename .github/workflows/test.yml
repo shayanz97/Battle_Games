@@ -20,3 +20,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      # Jede PR erhöht die Version um 1 (Jason, 16.12.)
+      - name: Version erhöht?
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin ${{ github.base_ref }}
+          node tools/check-version.js origin/${{ github.base_ref }}

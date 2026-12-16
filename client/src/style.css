@@ -137,3 +137,5 @@ button.opt.on small { color: inherit; }
 .tactic { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .tactic b { flex: 1 0 100%; font-size: .9em; }
 .tactic button.on { opacity: .45; }
+/* Versionsnummer auf Startseite und im Menü */
+.version { text-align: center; opacity: .5; font-size: .8em; margin: 8px 0 0; }
