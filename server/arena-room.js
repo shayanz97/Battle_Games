@@ -28,7 +28,8 @@ const MAX_MSG_PER_SEC = 20;
 const RECONNECT_SEC = 30;
 // Einstieg (Skill onboarding-ladder): ab welchem Level ein Spieler welche Nacht-Entscheidungen selbst trifft
 // Match 1: Betreuer übernimmt die Nacht · ab Match 2: eigene Nacht, Mentor und Training · ab Match 3: Bündnisse · ab Match 4: Klassisch
-const LEVEL = { nacht: 1, mentor: 1, buendnis: 2, klassisch: 3 };
+// taktik: Rückzug und Spezial im Kampf · haltung: Haltungen (Angriff, Partner decken, Rache)
+const LEVEL = { nacht: 1, mentor: 1, taktik: 1, buendnis: 2, haltung: 2, klassisch: 3 };
 const LEVEL_MAX = 9;
 // Wer steuert beide Figuren seines Distrikts selbst (2 Karten, beide Nacht-Aktionen)?
 // 'solo': nur wer allein im Raum ist (Einzelspieler). 'alone' wäre: auch Spieler ohne Partner im Mehrspieler
@@ -209,6 +210,7 @@ class ArenaRoom extends Room {
     this.onMessage('stance', (client, msg) => {
       const p = this.state.players.get(client.sessionId), ph = this.state.phase;
       if (!this.match || ph === 'lobby' || ph === 'ende' || !p || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
+      if (p.level < LEVEL.haltung) return; // Haltungen erst ab Match 3
       const fig = p.both ? msg.fig : p.fig;
       if (!(fig === 0 || fig === 1) || !E.setStance(this.match, ph === 'tag' ? this.battle : null, p.district, fig, msg.s)) client.send('rejected', { type: 'stance' });
     });
@@ -216,6 +218,7 @@ class ArenaRoom extends Room {
     this.onMessage('cmd', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
+      if (p.level < LEVEL.taktik) return; // erstes Match: noch keine Taktik-Knöpfe
       const fig = p.both ? msg.fig : p.fig;
       if (!(fig === 0 || fig === 1) || (msg.k !== 'retreat' && msg.k !== 'special')) return;
       if (!E.command(this.match, this.battle, p.district, fig, msg.k)) client.send('rejected', { type: 'cmd' });
@@ -408,15 +411,17 @@ class ArenaRoom extends Room {
 
   startAuswahl() {
     const m = this.match;
-    this.picks = {}; this.train = {};
-    for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; }
+    this.picks = {}; this.train = {}; this.suggest = {};
+    // Empfehlung für Neulinge: was der Bot wählen würde. Eigener Zufall, damit das Match selbst gleich bleibt.
+    const rng = E.makeRng(this.seed + 1);
+    for (const d of Object.keys(this.seatOf)) { this.picks[d] = [null, null]; this.train[d] = [false, false]; this.suggest[d] = E.botPick(rng, m.offers[d]); }
     this.setPhase('auswahl', TIMING.auswahl, () => this.endAuswahl());
     this.sendBoards();
     for (const c of this.clients) this.sendOffers(c);
   }
   sendOffers(c) {
     const m = this.match, p = this.state.players.get(c.sessionId); if (!p) return;
-    c.send('offers', { district: p.district, fig: p.fig, cards: m.offers[p.district].map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
+    c.send('offers', { district: p.district, fig: p.fig, suggest: this.suggest[p.district], cards: m.offers[p.district].map(id => ({ ...E.CARD[id], stats: E.cardStats(id, m.mode) })) });
     // Wiedereinstieg: die schon angetippte Karte des Partners gleich mitschicken
     const seat = this.seatOf[p.district], other = seat && seat[1 - p.fig], q = other && this.state.players.get(other);
     if (q && this.picks[p.district][q.fig]) c.send('partnerPick', { name: q.name, card: this.picks[p.district][q.fig], train: this.train[p.district][q.fig] });

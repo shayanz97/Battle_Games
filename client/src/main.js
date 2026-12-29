@@ -148,6 +148,8 @@ const actions = {
     S.fbState = 'senden'; S.room.send('feedback', { text }); render();
   },
   lex: () => { S.lex = !S.lex; S.menu = false; render(); },
+  // „Mehr“ an einem Hinweis: Lexikon öffnen und zum passenden Eintrag springen
+  lexAt: el => { S.lex = el.dataset.k; S.menu = false; render(); },
   leave: async () => { const r = S.room; reset(); forget(); if (r) await r.leave(); render(); },
 };
 function setDraft(patch) { Object.assign(S.draft, patch); S.sent = false; render(); }
@@ -172,7 +174,9 @@ function render() {
   if (S.lex || (S.fb && S.room) || (S.menu && S.room && s)) {
     stopArena();
     app.dataset.screen = S.lex ? 'lexikon' : S.fb ? 'feedback' : 'menu';
-    app.innerHTML = S.lex ? lexView() : S.fb ? feedbackView() : menuView(); return;
+    app.innerHTML = S.lex ? lexView() : S.fb ? feedbackView() : menuView();
+    if (typeof S.lex === 'string') { const h = document.getElementById('lex-' + S.lex); if (h) h.scrollIntoView(); S.lex = true; }
+    return;
   }
   if (phase !== 'tag') stopArena();
   if (S.room && !s) { app.innerHTML = `<main><p>${t('ui.connecting')}</p></main>`; app.dataset.screen = 'verbinde'; return; }
