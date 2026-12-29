@@ -28,8 +28,17 @@ const MAX_MSG_PER_SEC = 20;
 const RECONNECT_SEC = 30;
 // Einstieg (Skill onboarding-ladder): ab welchem Level ein Spieler welche Nacht-Entscheidungen selbst trifft
 // Match 1: Betreuer übernimmt die Nacht · ab Match 2: eigene Nacht, Mentor und Training · ab Match 3: Bündnisse · ab Match 4: Klassisch
-// taktik: Rückzug und Spezial im Kampf · haltung: Haltungen (Angriff, Partner decken, Rache)
-const LEVEL = { nacht: 1, mentor: 1, taktik: 1, buendnis: 2, haltung: 2, klassisch: 3 };
+// Freischalt-Leiter (Jason, 29.12.): ab welchem Match (Zahl = gespielte Matches, 0 = erstes) und in diesem Match ab welchem Tag
+// (LEVEL_DAY, sonst ab Beginn) ein Spieler etwas selbst macht. Tag = Tag des Matches: Kampf n, Nacht n danach, Einkauf vor Tag n+1.
+// Match 2: Tag 1 Rückzug, Nacht 1 selbst heilen, ab Einkauf vor Tag 2 selbst kaufen, Tag 2 Spezial, Nacht 2 Aktion der Figur und Mentor.
+// Match 3: Haltungen, Ziel-Distrikt, Bündnis. Match 4: Verrat, Geschenke, Training, Klassisch.
+const LEVEL = { nacht: 1, einkauf: 1, aktion: 1, mentor: 1, rueckzug: 1, spezial: 1, haltung: 2, ziel: 2, buendnis: 2, verrat: 3, geschenk: 3, training: 3, klassisch: 3 };
+const LEVEL_DAY = { nacht: 1, einkauf: 1, aktion: 2, mentor: 2, rueckzug: 1, spezial: 2 };
+// Was zwischen Distrikten wirkt oder alle sehen, gilt für den ganzen Raum nach dem Spieler mit den wenigsten Matches.
+// Bots nutzen davon nur, was so freigegeben ist (über m.feat in der Engine).
+const ROOM_WIDE = ['rueckzug', 'spezial', 'haltung', 'ziel', 'buendnis', 'verrat', 'geschenk', 'training'];
+const unlocked = (level, k, day) => level > LEVEL[k] || (level === LEVEL[k] && day >= (LEVEL_DAY[k] || 0));
+const LEVELS_MSG = { ...LEVEL, day: LEVEL_DAY, room: ROOM_WIDE }; // für die Anzeige im Client
 const LEVEL_MAX = 9;
 // Wer steuert beide Figuren seines Distrikts selbst (2 Karten, beide Nacht-Aktionen)?
 // 'solo': nur wer allein im Raum ist (Einzelspieler). 'alone' wäre: auch Spieler ohne Partner im Mehrspieler
@@ -56,6 +65,7 @@ const ArenaState = schema({
   day: t.number(),
   deadline: t.number(), // Ende der Phase (Server-Zeit in ms), 0 = ohne Zeitlimit
   winner: t.string(),   // Sieger-Distrikt, sobald das Match zu Ende ist
+  level: t.number(),    // Stufe des Raums für ROOM_WIDE: wenigste gespielte Matches aller Spieler (ab Matchstart)
   players: t.map(Player),
 }, 'ArenaState');
 
@@ -142,12 +152,12 @@ class ArenaRoom extends Room {
         // Einzelspieler: { cards: [Karte Figur 0, Karte Figur 1], train: [bool, bool] }
         const pick = cleanPicks(this.match, p.district, msg);
         if (!pick) return client.send('rejected', { type: 'pick' });
-        [0, 1].forEach(i => { slots[i] = pick.cards[i] || null; train[i] = !!slots[i] && pick.train[i] && p.level >= LEVEL.mentor; });
+        [0, 1].forEach(i => { slots[i] = pick.cards[i] || null; train[i] = !!slots[i] && pick.train[i] && this.has(p, 'training'); });
       } else {
         const pick = cleanPick(this.match, p.district, msg);
         if (!pick || pick.card === slots[1 - p.fig]) return client.send('rejected', { type: 'pick' });
         slots[p.fig] = pick.card;
-        train[p.fig] = pick.train && p.level >= LEVEL.mentor; // Training kostet einen Mentor-Einsatz
+        train[p.fig] = pick.train && this.has(p, 'training');
       }
       // ready: false = nur angetippt (zählt, wenn die Zeit abläuft); sonst ist der Spieler fertig
       p.ready = !(msg && msg.ready === false);
@@ -158,9 +168,16 @@ class ArenaRoom extends Room {
     this.onMessage('orders', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'nacht' || !p || !this.districtOf(p).alive) return;
-      if (p.level < LEVEL.nacht) return; // erstes Match: der Betreuer entscheidet
+      if (!this.has(p, 'nacht')) return; // erstes Match: der Betreuer entscheidet
       const o = cleanOrders(this.match, p.district, p.both ? [0, 1] : p.fig, msg);
       if (!o) return client.send('rejected', { type: 'orders' });
+      // Was der Spieler noch nicht kennt, entscheidet der Betreuer (Aktion: wie ein Bot) oder es entfällt
+      if (!this.has(p, 'aktion')) o.act = {};
+      if (!this.has(p, 'mentor')) o.mentor = false;
+      if (!this.has(p, 'ziel')) delete o.mark;
+      if (!this.has(p, 'buendnis')) { o.allyOffer = null; o.allyAccept = null; }
+      if (!this.has(p, 'geschenk')) delete o.giftAlly;
+      if (!this.has(p, 'verrat')) { delete o.planBetray; delete o.watch; }
       this.orders[client.sessionId] = o;
       p.ready = true;
       this.sendLiveNight(client.sessionId, p, o);
@@ -186,13 +203,13 @@ class ArenaRoom extends Room {
     // Tag: Verrat am Bündnispartner
     this.onMessage('betray', client => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || p.level < LEVEL.buendnis) return;
+      if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || !this.has(p, 'verrat')) return;
       E.betray(this.match, this.battle, p.district);
     });
     // Vorbereitung: einen Gegenstand für eine eigene Figur kaufen ({ i, k }). Sofort gültig: wer zuerst kauft, bekommt ihn.
     this.onMessage('buy', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
-      if (this.state.phase !== 'vorbereitung' || !p || !this.decides(p) || !msg || typeof msg !== 'object') return;
+      if (this.state.phase !== 'vorbereitung' || !p || !this.decides(p, 'vorbereitung') || !msg || typeof msg !== 'object') return;
       const i = p.both ? msg.i : p.fig, x = this.districtOf(p);
       if (!(i === 0 || i === 1) || typeof msg.k !== 'string' || !Object.hasOwn(E.CFG.gift, msg.k)) return client.send('rejected', { type: 'buy' });
       if (!E.buy(this.match, x, i, msg.k)) return client.send('rejected', { type: 'buy', why: E.canBuy(this.match, x, i, msg.k) });
@@ -210,7 +227,7 @@ class ArenaRoom extends Room {
     this.onMessage('stance', (client, msg) => {
       const p = this.state.players.get(client.sessionId), ph = this.state.phase;
       if (!this.match || ph === 'lobby' || ph === 'ende' || !p || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
-      if (p.level < LEVEL.haltung) return; // Haltungen erst ab Match 3
+      if (!this.has(p, 'haltung')) return; // Haltungen erst ab Match 3
       const fig = p.both ? msg.fig : p.fig;
       if (!(fig === 0 || fig === 1) || !E.setStance(this.match, ph === 'tag' ? this.battle : null, p.district, fig, msg.s)) client.send('rejected', { type: 'stance' });
     });
@@ -218,9 +235,9 @@ class ArenaRoom extends Room {
     this.onMessage('cmd', (client, msg) => {
       const p = this.state.players.get(client.sessionId);
       if (this.state.phase !== 'tag' || !p || !this.battle || !this.districtOf(p).alive || !msg || typeof msg !== 'object') return;
-      if (p.level < LEVEL.taktik) return; // erstes Match: noch keine Taktik-Knöpfe
       const fig = p.both ? msg.fig : p.fig;
       if (!(fig === 0 || fig === 1) || (msg.k !== 'retreat' && msg.k !== 'special')) return;
+      if (!this.has(p, msg.k === 'retreat' ? 'rueckzug' : 'spezial')) return; // Taktik-Knöpfe erst ab Match 2
       if (!E.command(this.match, this.battle, p.district, fig, msg.k)) client.send('rejected', { type: 'cmd' });
     });
   }
@@ -235,6 +252,13 @@ class ArenaRoom extends Room {
     stats.track(ev, { room: this.roomId, device: m ? m.device : '', phase: this.state.phase, day: this.state.day, level: p ? p.level : null, ...extra });
   }
   districtOf(p) { return this.match.districts.find(x => x.d === p.district); }
+  // Freischalt-Leiter: macht dieser Spieler k heute schon selbst? (ROOM_WIDE: nach der Stufe des Raums)
+  has(p, k) { return unlocked(ROOM_WIDE.includes(k) ? this.state.level : p.level, k, this.match ? this.match.day : 0); }
+  // Was Bots (und Bot-Figuren) heute nutzen dürfen: dasselbe wie der Raum
+  feat() {
+    const r = k => unlocked(this.state.level, k, this.match ? this.match.day : 0);
+    return { retreat: r('rueckzug'), special: r('spezial'), stance: r('haltung'), mark: r('ziel'), ally: r('buendnis'), betray: r('verrat'), train: r('training'), mentor: r('mentor') };
+  }
 
   onAuth(client, options = {}, context = {}) {
     const name = cleanName(options.name);
@@ -260,7 +284,7 @@ class ArenaRoom extends Room {
   onJoin(client, options, auth) {
     live.touch();
     client.send('time', Date.now()); // Server-Uhr, damit der Countdown auch bei falsch gehender Handy-Uhr stimmt
-    client.send('levels', LEVEL); // Freischalt-Stufen für die Anzeige
+    client.send('levels', LEVELS_MSG); // Freischalt-Stufen für die Anzeige
     const fresh = { device: stats.cleanDevice(options && options.device), feedback: 0, tut: new Set() };
     if (auth.rejoin) {
       this.meta[client.sessionId] = this.meta[auth.rejoin] || fresh; // gleiche Kennung und Zähler wie vorher
@@ -302,7 +326,7 @@ class ArenaRoom extends Room {
     p.connected = true;
     this.event('player_back', client.sessionId, { how: 'auto' });
     client.send('time', Date.now());
-    client.send('levels', LEVEL);
+    client.send('levels', LEVELS_MSG);
     this.resync(client);
   }
   // Wiedereinstieg per Name: Platz (Distrikt, Figur, Host) auf die neue Verbindung umziehen
@@ -367,7 +391,8 @@ class ArenaRoom extends Room {
       const p = this.state.players.get(id), seat = this.seatOf[p.district];
       p.both = !seat[1 - p.fig] && (BOTH_FIGS === 'alone' || ids.length === 1);
     });
-    this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf) });
+    this.state.level = Math.min(...[...this.state.players.values()].map(p => p.level));
+    this.match = E.newMatch({ seed, mode: this.state.mode, humans: Object.keys(this.seatOf), feat: this.feat() });
     this.seed = seed;
     this.startedAt = Date.now();
     const ps = [...this.state.players.values()];
@@ -405,7 +430,7 @@ class ArenaRoom extends Room {
   checkReady() {
     const ph = this.state.phase;
     if (ph !== 'auswahl' && ph !== 'nacht' && ph !== 'vorbereitung') return;
-    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.decides(p)));
+    const need = [...this.state.players.values()].filter(p => p.connected && (ph === 'auswahl' || this.decides(p, ph)));
     if (need.length && need.every(p => p.ready)) this.endPhase(ph);
   }
 
@@ -443,21 +468,38 @@ class ArenaRoom extends Room {
     this.startPrep();
   }
 
-  // Vorbereitung vor jedem Kampftag: Menschen kaufen selbst, für alle anderen Distrikte kauft am Ende ein Bot
+  // Vorbereitung vor jedem Kampftag: Menschen kaufen selbst, für alle anderen Distrikte kauft am Ende ein Bot.
+  // Wer noch nicht selbst einkauft, dem kauft der Betreuer gleich zu Beginn ein, damit er sieht, was gekauft wird.
   startPrep() {
     this.shopped = new Set();
-    const anyone = [...this.state.players.values()].some(p => this.decides(p));
+    this.match.feat = this.feat();
+    this.guidedBuys = this.betreuerShop();
+    const anyone = [...this.state.players.values()].some(p => this.decides(p, 'vorbereitung'));
     this.setPhase('vorbereitung', anyone ? TIMING.vorbereitung : TIMING.morgen, () => this.endPrep());
-    this.sendBoards();
+    this.sendBoards({ guidedBuys: this.guidedBuys });
+  }
+  // Betreuer: kauft wie ein Bot, aber nur für Figuren von Menschen, die noch nicht selbst einkaufen
+  betreuerShop() {
+    const m = this.match, out = {};
+    for (const [d, seat] of Object.entries(this.seatOf)) {
+      const x = this.districtOf({ district: d }); if (!x.alive) continue;
+      const solo = seat.map(id => id && this.state.players.get(id)).find(p => p && p.both);
+      const guided = [0, 1].filter(i => { const p = solo || (seat[i] && this.state.players.get(seat[i])); return p && !this.decides(p, 'vorbereitung'); });
+      if (!guided.length) continue;
+      for (const b of E.botShop(m, x)) if (guided.includes(b.i) && E.buy(m, x, b.i, b.k)) (out[d] = out[d] || {})[b.i] = b.k;
+      this.shopped.add(d);
+    }
+    return out;
   }
   endPrep() {
-    // Distrikte mit einem Menschen, der selbst entscheidet, kaufen nur, was er gekauft hat (Bot-Platz gibt keine Gunst aus)
-    const humanDs = [...this.state.players.values()].filter(p => this.decides(p)).map(p => p.district);
+    // Distrikte mit Menschen kaufen nur, was sie (oder ihr Betreuer) gekauft haben (Bot-Platz gibt keine Gunst aus)
+    const humanDs = [...this.state.players.values()].filter(p => this.decides(p, 'vorbereitung')).map(p => p.district).concat(Object.keys(this.guidedBuys || {}));
     E.shop(this.match, [], humanDs);
     this.startDay();
   }
   startDay() {
     const m = this.match;
+    m.feat = this.feat();
     const b = this.battle = E.setupDay(m);
     b.vis = true; // Anzeige-Effekte (Treffer, Schaden) erzeugen; ändert keine Regeln und keinen Zufall
     this.state.day = m.day;
@@ -490,12 +532,13 @@ class ArenaRoom extends Room {
     this.sendBoards({ dayResult: this.dayResult });
   }
 
-  // Trifft dieser Spieler heute Nacht selbst Entscheidungen?
-  decides(p) { return p.connected && p.level >= LEVEL.nacht && this.districtOf(p).alive; }
+  // Trifft dieser Spieler in dieser Phase selbst Entscheidungen? (Nacht: heilen · Vorbereitung: einkaufen)
+  decides(p, phase = 'nacht') { return p.connected && this.has(p, phase === 'vorbereitung' ? 'einkauf' : 'nacht') && this.districtOf(p).alive; }
   startNight() {
     this.orders = {};
+    this.match.feat = this.feat();
     // Entscheidet niemand selbst (nur Neulinge), ist die Nacht nur eine kurze Anzeige
-    const anyone = [...this.state.players.values()].some(p => this.decides(p));
+    const anyone = [...this.state.players.values()].some(p => this.decides(p, 'nacht'));
     this.setPhase('nacht', anyone ? TIMING.nacht : TIMING.bilanz, () => this.endNight());
     this.sendBoards();
   }
@@ -508,11 +551,7 @@ class ArenaRoom extends Room {
         const id = seat[fig] || (solo ? seat[1 - fig] : null), p = id && this.state.players.get(id);
         return { fig, p, o: p && p.connected ? this.orders[id] || null : null };
       });
-      // Wer Bündnisse noch nicht kennt, schließt sich der Wahl des Partners an (sonst blockiert die Einigungsregel)
-      const lead = parts.find(x => x.o && x.p.level >= LEVEL.buendnis);
-      for (const x of parts) if (x.o && x.p.level < LEVEL.buendnis) {
-        x.o = { ...x.o, allyOffer: lead ? lead.o.allyOffer : null, allyAccept: lead ? lead.o.allyAccept : null };
-      }
+      // Bündnisse gelten für den ganzen Raum (ROOM_WIDE): kennt sie einer nicht, hat sie keiner (siehe 'orders')
       const o = E.mergeOrders(m, x.d, parts);
       if (o) ordersBy[x.d] = o;
     }
@@ -575,4 +614,4 @@ class ArenaRoom extends Room {
   }
 }
 
-module.exports = { LEVEL, ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };
+module.exports = { LEVEL, LEVEL_DAY, ROOM_WIDE, unlocked, ArenaRoom, assignSeats, cleanName, MAX_PLAYERS, TIMING };

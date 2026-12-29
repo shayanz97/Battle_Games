@@ -1,4 +1,4 @@
-// Einstieg für neue Spieler (Schritt 2.5): erstes Match ohne Nacht-Entscheidungen, Bündnisse erst ab Match 3.
+// Einstieg für neue Spieler: Freischalt-Leiter nach Match und Tag (Jason, 29.12.), Betreuer, Bots nur mit Bekanntem.
 // Aufruf: npm test
 const test = require('node:test');
 const assert = require('node:assert');
@@ -6,7 +6,7 @@ const { Client } = require('@colyseus/sdk');
 const { matchMaker } = require('@colyseus/core');
 const E = require('../engine/arena-engine.js');
 const { createServer } = require('../server/index.js');
-const { TIMING, LEVEL } = require('../server/arena-room.js');
+const { TIMING, LEVEL, LEVEL_DAY } = require('../server/arena-room.js');
 
 Object.assign(TIMING, { auswahl: 3000, bilanz: 5, nacht: 3000, vorbereitung: 40, morgen: 5, tick: 50, steps: 8 });
 const PORT = 2604, URL = `http://127.0.0.1:${PORT}`;
@@ -76,26 +76,9 @@ test('Nur Neulinge im Raum: die Nacht ist kurz und der Bot entscheidet', async t
   await leaveAll(rooms);
 });
 
-test('Bündnis erst ab Match 3: wer es noch nicht kennt, übernimmt die Bündniswahl des Partners', async t => {
-  assert.strictEqual(LEVEL.buendnis, 2);
-  const calls = [], orig = E.mergeOrders;
-  E.mergeOrders = (...a) => { calls.push(a); return orig(...a); };
-  t.after(() => { E.mergeOrders = orig; });
-  const rooms = await team([1, 2]);
-  const room = serverRoom(rooms[0]);
-  await toNight(rooms);
-  const d = room.state.players.get(rooms[0].sessionId).district;
-  const others = E.aliveDistricts(room.match).map(x => x.d).filter(x => x !== d);
-  rooms[0].send('orders', { target: -1, allyOffer: others[0] }); // Level 1: sieht Bündnisse noch nicht
-  rooms[1].send('orders', { target: -1, allyOffer: others[1] });
-  await until(() => rooms[0].state.phase !== 'nacht', 'Nacht endet');
-  const parts = calls.find(c => c[1] === d)[2];
-  assert.ok(parts.every(x => x.o.allyOffer === others[1]), 'beide bieten dem Wunsch des erfahrenen Partners an');
-  await leaveAll(rooms);
-});
-
-test('Verrat erst ab Match 3', async () => {
-  const rooms = await team([1, 1]);
+test('Verrat erst ab Match 4', async () => {
+  assert.strictEqual(LEVEL.verrat, 3);
+  const rooms = await team([2, 2]);
   const room = serverRoom(rooms[0]);
   await until(() => rooms[0].state.phase === 'tag', 'Tag', 20000);
   let called = false; const orig = E.betray;
@@ -122,19 +105,6 @@ test('Klassisch erst ab Match 4; Levels kommen beim Beitritt an', async () => {
   await leaveAll([a, b]);
 });
 
-test('Training erst ab Match 2', async () => {
-  const rooms = await team([0, 1]);
-  const room = serverRoom(rooms[0]);
-  for (const r of rooms) {
-    const p = room.state.players.get(r.sessionId);
-    r.send('pick', { card: room.match.offers[p.district][p.fig], train: true });
-  }
-  await until(() => room.state.phase !== 'auswahl', 'Auswahl endet, weil beide gewählt haben');
-  const p = room.state.players.get(rooms[0].sessionId);
-  assert.deepStrictEqual(room.train[p.district], [false, true]);
-  await leaveAll(rooms);
-});
-
 test('Erstes Match: Empfehlung im Angebot ist die Bot-Wahl aus dem eigenen Angebot', async () => {
   const rooms = await team([0, 5]);
   const room = serverRoom(rooms[0]), d = room.state.players.get(rooms[0].sessionId).district;
@@ -144,22 +114,87 @@ test('Erstes Match: Empfehlung im Angebot ist die Bot-Wahl aus dem eigenen Angeb
   await leaveAll(rooms);
 });
 
-test('Taktik ab Match 2, Haltungen ab Match 3: frühere Eingaben ignoriert der Server', async t => {
-  assert.strictEqual(LEVEL.taktik, 1);
-  assert.strictEqual(LEVEL.haltung, 2);
+
+test('Bündnis ab Match 3 für den ganzen Raum: kennt es einer nicht, zählt kein Angebot', async () => {
+  assert.strictEqual(LEVEL.buendnis, 2);
+  for (const [levels, kept] of [[[1, 2], false], [[2, 2], true]]) {
+    const rooms = await team(levels), room = serverRoom(rooms[0]);
+    await toNight(rooms);
+    const d = room.state.players.get(rooms[0].sessionId).district;
+    const other = E.aliveDistricts(room.match).map(x => x.d).find(x => x !== d);
+    rooms[1].send('orders', { target: -1, allyOffer: other });
+    await until(() => room.orders[rooms[1].sessionId], 'Befehle angekommen');
+    assert.strictEqual(room.orders[rooms[1].sessionId].allyOffer, kept ? other : null, `Levels ${levels}`);
+    await leaveAll(rooms);
+  }
+});
+
+test('Training erst ab Match 4', async () => {
+  assert.strictEqual(LEVEL.training, 3);
+  const rooms = await team([2, 3]);
+  const room = serverRoom(rooms[0]);
+  for (const r of rooms) {
+    const p = room.state.players.get(r.sessionId);
+    r.send('pick', { card: room.match.offers[p.district][p.fig], train: true });
+  }
+  await until(() => room.state.phase !== 'auswahl', 'Auswahl endet, weil beide gewählt haben');
+  const p = room.state.players.get(rooms[0].sessionId);
+  assert.deepStrictEqual(room.train[p.district], [false, false], 'Training gilt für den ganzen Raum: Stufe 2 → noch keins');
+  await leaveAll(rooms);
+});
+
+test('Rückzug ab Match 2 Tag 1, Spezial ab Tag 2, Haltungen ab Match 3; im Raum zählt der Neueste', async t => {
+  assert.deepStrictEqual([LEVEL.rueckzug, LEVEL_DAY.rueckzug, LEVEL.spezial, LEVEL_DAY.spezial, LEVEL.haltung], [1, 1, 1, 2, 2]);
   const cmds = [], stances = [], oc = E.command, os = E.setStance;
-  E.command = (...a) => { cmds.push(a); return oc(...a); };
+  E.command = (...a) => { cmds.push(a[4]); return oc(...a); };
   E.setStance = (...a) => { stances.push(a); return os(...a); };
   t.after(() => { E.command = oc; E.setStance = os; });
-  const rooms = await team([0, 1]);
+  let rooms = await team([0, 5]);
   await until(() => rooms[0].state.phase === 'tag', 'Kampf', 20000);
-  const [newbie, second] = rooms;
-  newbie.send('cmd', { fig: 0, k: 'retreat' }); newbie.send('stance', { fig: 0, s: 'cover' });
+  for (const r of rooms) { r.send('cmd', { fig: 0, k: 'retreat' }); r.send('stance', { fig: 0, s: 'cover' }); }
   await wait(100);
-  assert.strictEqual(cmds.length + stances.length, 0, 'Neuling: nichts angekommen');
-  second.send('cmd', { fig: 0, k: 'special' }); second.send('stance', { fig: 0, s: 'cover' });
+  assert.strictEqual(cmds.length + stances.length, 0, 'Neuling im Raum: für niemanden Taktik oder Haltung');
+  await leaveAll(rooms);
+  rooms = await team([1, 5]);
+  await until(() => rooms[0].state.phase === 'tag', 'Kampf', 20000);
+  rooms[1].send('cmd', { fig: 0, k: 'special' }); rooms[1].send('cmd', { fig: 0, k: 'retreat' }); rooms[1].send('stance', { fig: 0, s: 'cover' });
   await wait(100);
-  assert.strictEqual(cmds.length, 1, 'Match 2: Taktik zählt');
-  assert.strictEqual(stances.length, 0, 'Match 2: Haltung noch nicht');
+  assert.deepStrictEqual(cmds, ['retreat'], 'Match 2, Tag 1: nur Rückzug');
+  assert.strictEqual(stances.length, 0, 'Haltung noch nicht');
+  await leaveAll(rooms);
+});
+
+test('Match 2, Nacht 1: selbst heilen, Aktion und Mentor wählt noch der Betreuer', async () => {
+  const rooms = await team([1, 1]), room = serverRoom(rooms[0]);
+  await toNight(rooms);
+  const p = room.state.players.get(rooms[0].sessionId);
+  rooms[0].send('orders', { target: p.fig, act: { [p.fig]: 'rest' }, mentor: true });
+  await until(() => room.orders[rooms[0].sessionId], 'Befehle angekommen');
+  const o = room.orders[rooms[0].sessionId];
+  assert.strictEqual(o.target, p.fig, 'Heilziel zählt');
+  assert.deepStrictEqual(o.act, {}, 'Aktion wählt der Betreuer');
+  assert.strictEqual(o.mentor, false, 'Mentor noch nicht');
+  await leaveAll(rooms);
+});
+
+test('Erster Einkauf: der Betreuer kauft gleich zu Beginn, nur für die Figur des Neulings', async () => {
+  const rooms = await team([0, 5]), room = serverRoom(rooms[0]);
+  await until(() => room.state.phase === 'vorbereitung', 'Vorbereitung');
+  const p = room.state.players.get(rooms[0].sessionId), q = room.state.players.get(rooms[1].sessionId);
+  const buys = room.guidedBuys[p.district] || {};
+  assert.ok(!(q.fig in buys), 'für den erfahrenen Partner kauft niemand');
+  const x = room.match.districts.find(y => y.d === p.district);
+  for (const i of Object.keys(buys)) assert.strictEqual(x.figs[i].boughtDay, 1, 'gekauft, bevor der Tag beginnt');
+  await leaveAll(rooms);
+});
+
+test('Bots nutzen nur, was der Raum kennt (m.feat)', async () => {
+  let rooms = await team([0, 5]);
+  await until(() => rooms[0].state.phase === 'tag', 'Kampf', 20000);
+  assert.ok(Object.values(serverRoom(rooms[0]).match.feat).every(v => v === false), 'erstes Match: nichts');
+  await leaveAll(rooms);
+  rooms = await team([3, 5]);
+  await until(() => rooms[0].state.phase === 'tag', 'Kampf', 20000);
+  assert.ok(Object.values(serverRoom(rooms[0]).match.feat).every(v => v === true), 'ab Match 4: alles');
   await leaveAll(rooms);
 });
