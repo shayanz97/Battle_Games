@@ -134,3 +134,32 @@ test('Training erst ab Match 2', async () => {
   assert.deepStrictEqual(room.train[p.district], [false, true]);
   await leaveAll(rooms);
 });
+
+test('Erstes Match: Empfehlung im Angebot ist die Bot-Wahl aus dem eigenen Angebot', async () => {
+  const rooms = await team([0, 5]);
+  const room = serverRoom(rooms[0]), d = room.state.players.get(rooms[0].sessionId).district;
+  const sg = room.suggest[d], offer = room.match.offers[d];
+  assert.strictEqual(sg.length, 2);
+  assert.ok(sg.every(id => offer.includes(id)) && sg[0] !== sg[1], 'zwei verschiedene Karten aus dem Angebot');
+  await leaveAll(rooms);
+});
+
+test('Taktik ab Match 2, Haltungen ab Match 3: frühere Eingaben ignoriert der Server', async t => {
+  assert.strictEqual(LEVEL.taktik, 1);
+  assert.strictEqual(LEVEL.haltung, 2);
+  const cmds = [], stances = [], oc = E.command, os = E.setStance;
+  E.command = (...a) => { cmds.push(a); return oc(...a); };
+  E.setStance = (...a) => { stances.push(a); return os(...a); };
+  t.after(() => { E.command = oc; E.setStance = os; });
+  const rooms = await team([0, 1]);
+  await until(() => rooms[0].state.phase === 'tag', 'Kampf', 20000);
+  const [newbie, second] = rooms;
+  newbie.send('cmd', { fig: 0, k: 'retreat' }); newbie.send('stance', { fig: 0, s: 'cover' });
+  await wait(100);
+  assert.strictEqual(cmds.length + stances.length, 0, 'Neuling: nichts angekommen');
+  second.send('cmd', { fig: 0, k: 'special' }); second.send('stance', { fig: 0, s: 'cover' });
+  await wait(100);
+  assert.strictEqual(cmds.length, 1, 'Match 2: Taktik zählt');
+  assert.strictEqual(stances.length, 0, 'Match 2: Haltung noch nicht');
+  await leaveAll(rooms);
+});
