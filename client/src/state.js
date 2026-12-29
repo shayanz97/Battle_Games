@@ -38,6 +38,18 @@ export const dname = d => districtName(d);
 export const both = () => !!(me() && me().both); // Einzelspieler: steuert beide Figuren
 export const myDistrict = () => S.board && me() && S.board.districts.find(x => x.d === me().district);
 export const partnerOf = p => players().find(q => q.id !== S.room.sessionId && q.district === p.district && p.district);
-// Freischalt-Leiter (Skill onboarding-ladder): Stufen kommen vom Server, das Level des Spielers ebenso
+// Freischalt-Leiter (Skill onboarding-ladder): Stufen kommen vom Server, das Level des Spielers ebenso.
+// S.levels = { Schlüssel: ab Match, day: { Schlüssel: ab Tag in diesem Match }, room: [Schlüssel, die für den ganzen Raum gelten] }
 const lv = () => (me() ? me().level : played());
-export const can = k => !!S.levels && lv() >= S.levels[k]; // bis die Stufen vom Server da sind: noch nichts freigeschaltet
+// Macht ein Spieler mit diesem Level k heute schon selbst? (wie unlocked() im Server)
+export const canFor = (level, k) => {
+  const L = S.levels; if (!L || !(k in L)) return false;
+  const s = st(), day = s ? s.day : 0;
+  return level > L[k] || (level === L[k] && day >= ((L.day || {})[k] || 0));
+};
+export const can = k => { // bis die Stufen vom Server da sind: noch nichts freigeschaltet
+  const L = S.levels, s = st(), room = L && (L.room || []).includes(k) && s && s.phase !== 'lobby';
+  return canFor(room ? s.level : lv(), k);
+};
+// Erstes Match: Schritt-Leiste, Empfehlung, keine Karten-Details
+export const firstMatch = () => lv() === 0;

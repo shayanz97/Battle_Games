@@ -126,7 +126,6 @@ export default {
   'fight.legend3d': 'Pillar with shield: melee · spike with bow: ranged · white ring: {mine}',
   'fight.legend2d': '● melee ▲ ranged · white outline: {mine}',
   'fight.retreat': 'Retreat', 'fight.special': 'Special: {name}', 'fight.rage': 'Rage Strike',
-  'fight.tipTactic': 'Once a day: retreat protects, special hits hard.',
   'fx.spezial': 'Special!', 'fx.rueckzug': 'Retreat!', 'fx.stance_attack': 'Attack!', 'fx.stance_cover': 'Covering!', 'fx.stance_revenge': 'Revenge!',
   'fight.stance.attack': 'Attack', 'fight.stance.cover': 'Cover partner', 'fight.stance.revenge': 'Revenge',
   'fight.tipStance': 'Choose how your figure helps your partner.',
@@ -144,7 +143,7 @@ export default {
   'prep.title': 'Preparation for day {n}', 'prep.done': 'Done', 'prep.bought': 'Bought ✓',
   'prep.price': '{n} Favor', 'prep.left': '{n} left', 'prep.soldOut': 'sold out', 'prep.sponsor': 'Sponsor: half price',
   'prep.famine': 'Famine: no shopping today', 'prep.oneEach': '1 item per figure.',
-  'prep.shared': 'You share Favor with {name}.', 'prep.guided': 'Your coach shops for you.',
+  'prep.shared': 'You share Favor with {name}.',
   'prep.tip': 'Buy your figure something for tomorrow.',
   'err.buy': 'Not possible right now (Favor, stock or already bought).',
   'night.gunst': 'Favor <b>{n}</b>', 'night.mentor': 'Mentor <b>{n}×</b>', 'night.cap': 'Heal cap <b>{pct}</b>',
@@ -177,7 +176,6 @@ export default {
   'night.noGifts': 'Famine: no gifts today.', 'night.youHave': 'You have <b>{n}</b> favor{sel}.', 'night.selected': ', selected: {n}',
   'night.giftBtn': '{gift} · {n} favor', 'night.giftFor': '{gift} for {name}',
   'night.suggest': 'Suggestion', 'night.done': 'Done', 'night.sent': 'Sent ✓', 'night.canChange': 'You can still change this until the night ends.',
-  'night.guided': '{who} decides for you tonight.',
   'night.coach': 'Your coach',
 
   // Morning
@@ -187,7 +185,7 @@ export default {
 
   // End
   'end.wait': 'Scoring …', 'end.won': 'You won! 🏆', 'end.over': 'Match over', 'end.days': p => `${p.n} ${plural(p.n, 'day', 'days')}`,
-  'end.nextNight': 'Well done! In the next match you make the night decisions yourself.',
+  'end.nextNight': 'Next match: step by step, you decide more yourself.',
   'end.back': 'Back to start', 'end.feedback': 'How was it? Give feedback',
 
   // Menu and feedback
@@ -199,4 +197,28 @@ export default {
 
   // Rules page: stays German for now (falls back to de.js); only the title is translated
   'lex.title': 'Rules (German)',
+
+  // Einstieg Schritt für Schritt (Jason, 29.12.)
+  'pick.titleNew': 'Pick your figure',
+  'pick.titleSoloNew': 'Pick 2 figures',
+  'pick.legend': '❤ health · ⚔ attack',
+  'flow.auswahl': 'Draft',
+  'flow.vorbereitung': 'Shop',
+  'flow.tag': 'Battle',
+  'flow.bilanz': 'Points',
+  'flow.nacht': 'Night',
+  'flow.morgen': 'Morning',
+  'flow.tip.vorbereitung': 'Before each battle your coach buys something.',
+  'flow.tip.nacht': 'At night figures heal. Your coach decides.',
+  'flow.tip.morgen': 'In the morning, figures with no health fall.',
+  'prep.coachBuys': 'Coach buys: {item}',
+  'prep.coachNothing': 'Coach buys nothing today.',
+  'night.coachAct': 'Your coach still picks what your figure does at night.',
+  'night.tipAct': 'New: pick what your figure does at night.',
+  'night.tipMark': 'New: who do you attack first tomorrow?',
+  'night.coachWait': '{who} is about to choose.',
+  'night.coachHeals': '{who} heals {name}.',
+  'night.coachNobody': '{who} heals nobody tonight.',
+  'fight.tipRetreat': 'New: retreat protects your figure, once a day.',
+  'fight.tipSpecial': 'New: special hits hard, once a day.',
 };

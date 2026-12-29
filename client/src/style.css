@@ -151,3 +151,13 @@ button.primary.go { animation: go 1.6s ease-in-out infinite; }
 @keyframes go { 0%, 100% { box-shadow: 0 0 0 0 rgba(240, 180, 41, .55); } 50% { box-shadow: 0 0 0 7px rgba(240, 180, 41, 0); } }
 @media (prefers-reduced-motion: reduce) { button.primary.go { animation: none; outline: 2px solid #fff; } }
 .lex h3 { scroll-margin-top: 72px; }
+
+/* Erstes Match: Schritt-Leiste, Betreuer-Wahl */
+.flow { display: flex; gap: 4px; list-style: none; margin: 6px 0 0; padding: 0 2px; overflow-x: auto; }
+.flow li { flex: 1; text-align: center; font-size: 12px; padding: 4px 2px; border-radius: 8px; background: #232834; color: var(--mute); white-space: nowrap; }
+.flow li.on { background: var(--acc); color: #1a1a1a; font-weight: 700; }
+p.coach { margin: 8px 0; padding: 6px 10px; border-radius: 8px; background: #2f3a52; color: #eef; font-weight: 600; }
+p.coach::before { content: '🧭 '; }
+.legend.big { font-size: 17px; color: var(--acc); font-weight: 700; margin: -4px 0 8px; }
+.opt[disabled].on { opacity: 1; outline: 3px solid var(--acc); }
+.seg button[disabled].on { opacity: 1; }
