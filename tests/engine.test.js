@@ -62,7 +62,8 @@ test('mergeOrders: jeder steuert nur die eigene Figur', () => {
     { fig: 0, o: { target: -1, act: { 0: 'skill', 1: 'rest' }, rush: [1] } },
     { fig: 1, o: { target: -1, act: {} } },
   ]);
-  assert.deepStrictEqual(o.act, { 0: 'skill' }, 'Befehl für fremde Figur wird ignoriert');
+  assert.strictEqual(o.act[0], 'skill');
+  assert.strictEqual(o.act[1], 'skill', 'Befehl für fremde Figur wird ignoriert; ohne eigene Wahl wählt die Figur wie ein Bot');
   assert.strictEqual(o.rush, undefined);
 });
 
@@ -80,7 +81,7 @@ test('mergeOrders: ungültige Werte werden ignoriert', () => {
   const m = toNight({ seed: 11, humans: ['erz'] });
   const o = E.mergeOrders(m, 'erz', [{ fig: 0, o: { target: 9, act: { 0: 'zaubern' } } }]);
   assert.strictEqual(o.target, -1);
-  assert.deepStrictEqual(o.act, {});
+  assert.deepStrictEqual(o.act, { 0: 'skill' }, 'ungültige Aktion: wie ein Bot (ohne Heilziel: Nachtfähigkeit)');
 });
 
 // Vorbereitung (Jason, 14.12.): Start-Gunst, ein Kauf pro Figur, Vorrat, Sponsoren
@@ -328,4 +329,51 @@ test('Haltung bleibt über Nacht, Bots wählen selbst', () => {
   if (f.state !== 'gefallen') assert.strictEqual(f.stance, 'revenge');
   E.runDay(m, b);
   assert.ok(m.districts.filter(x => x.d !== 'erz').flatMap(x => x.figs).some(g => g.stance), 'Bots haben eine Haltung');
+});
+
+// Einstieg (Jason, 29.12.): Bots nutzen nur, was die Spieler schon kennen
+test('m.feat: ohne Freigabe kein Rückzug, kein Spezial, keine Haltung, kein Bündnis, kein Training', () => {
+  const feat = { retreat: false, special: false, stance: false, mark: false, ally: false, betray: false, train: false, mentor: false };
+  for (let seed = 1; seed <= 40; seed++) {
+    const m = E.newMatch({ seed, mode: 'quick', feat });
+    assert.ok(m.districts.every(x => x.figs.every(f => !f.trained)), 'kein Training');
+    for (let g = 0; g < 30 && !m.ended; g++) {
+      E.shop(m); const b = E.setupDay(m);
+      while (!b.done) {
+        E.stepDay(m, b);
+        for (const f of b.fs) assert.ok(!f.usedRetreat && !f.usedSpecial && f.stance === 'attack', 'keine Taktik, Haltung Angriff');
+      }
+      E.scoreDay(m, b); if (b.finale) { E.finaleEnd(m); break; }
+      const mentors = m.districts.map(x => x.mentor);
+      E.night(m);
+      assert.ok(m.districts.every(x => !x.ally && !x.mark), 'kein Bündnis, kein Ziel-Distrikt');
+      assert.deepStrictEqual(m.districts.map(x => x.mentor), mentors, 'kein Mentor');
+      E.morning(m);
+    }
+    assert.ok(!m.log.some(l => l.k === 'verrat'), 'kein Verrat');
+  }
+});
+
+// Fehler (Jason, 29.12.): Figur mit „Partner decken“ pendelte zwischen Partner und Ziel, ohne anzugreifen
+test('Partner decken: Figur bleibt beim Partner statt hin und her zu laufen', () => {
+  let swings = 0, ticks = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const m = E.newMatch({ seed, mode: 'quick' });
+    for (let g = 0; g < 30 && !m.ended; g++) {
+      E.shop(m); const b = E.setupDay(m);
+      const last = new Map();
+      while (!b.done) {
+        E.stepDay(m, b);
+        for (const f of b.fs) {
+          if (f.stance !== 'cover' || f.state !== 'aktiv') { last.delete(f); continue; }
+          const prev = last.get(f), v = prev && [f.x - prev.x, f.y - prev.y];
+          if (prev && prev.v && v) { ticks++; if (v[0] * prev.v[0] + v[1] * prev.v[1] < -1e-4) swings++; }
+          last.set(f, { x: f.x, y: f.y, v });
+        }
+      }
+      E.scoreDay(m, b); if (b.finale) { E.finaleEnd(m); break; } E.night(m); E.morning(m);
+    }
+  }
+  assert.ok(ticks > 100, 'genug Ticks mit „Partner decken“');
+  assert.ok(swings / ticks < 0.1, `Richtungswechsel bei ${(swings / ticks * 100).toFixed(1)} % der Ticks`);
 });

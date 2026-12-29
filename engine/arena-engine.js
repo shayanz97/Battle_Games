@@ -200,7 +200,7 @@ function newMatch(opt = {}) {
   const districts = D.map((d, k) => {
     const picks = (opt.picks && opt.picks[d]) || botPick(rng, offers[d]);
     const roll = rng();
-    const train = roll < 0.15 ? [0, 1] : roll < 0.55 ? [CARD[picks[0]].tier <= CARD[picks[1]].tier ? 0 : 1] : [];
+    const train = !on({ feat: opt.feat }, 'train') ? [] : roll < 0.15 ? [0, 1] : roll < 0.55 ? [CARD[picks[0]].tier <= CARD[picks[1]].tier ? 0 : 1] : [];
     const figs = makeFigs(d, picks, train, hpMul);
     return { d, k, figs, points: 0, gunst: CFG.startGunst - CFG.trainCost * train.length, mentor: CFG.mentors, sponsor: [], famine: false, ally: null, lock: 0, mark: null, alive: true, place: 0, out: 0, disadv: 0, kaelte: false, hunger: false };
   });
@@ -208,9 +208,12 @@ function newMatch(opt = {}) {
   (opt.humans || []).forEach(d => { const x = districts.find(y => y.d === d); if (x) x.isHuman = true; });
   // Super Gun ist im normalen Spiel aus (spätere Überraschung) und kann pro Match eingeschaltet werden
   const weapon = opt.fuellhorn ? { x: 0, y: 0, holder: null } : null;
-  return { rng, mode, stock: { ...CFG.shop.stock }, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
+  return { feat: opt.feat || null, rng, mode, stock: { ...CFG.shop.stock }, fuellhorn: !!opt.fuellhorn, weapon, day: 0, districts, offers, template, log: [], parachute: false, twoLeftSince: 0, ended: false, winner: null, eventToday: null, durationSec: 30, fallen: [] };
 }
 const aliveDistricts = m => m.districts.filter(x => x.alive);
+// Einstieg: Was dürfen Bots (und Bot-Figuren) schon nutzen? m.feat = { retreat, special, stance, mark, ally, betray, train, mentor };
+// fehlt ein Schlüssel oder m.feat ganz, ist alles erlaubt. Der Server setzt es nach dem, was die Spieler schon kennen.
+const on = (m, k) => !m.feat || m.feat[k] !== false;
 const pct = f => f.hp / f.maxHp;
 
 /* ---------- Ereignis des nächsten Tages (fair verteilt) ---------- */
@@ -253,7 +256,7 @@ function setupDay(m) {
       if (ev === 'nebel' && evTarget === x && f.c.role === 'F') f.atkDay *= 0.6;
       if (ev === 'flut' && f.c.role === 'F') f.atkDay *= 0.8;
       f.retreat = 0; f.spec = null; f.usedRetreat = false; f.usedSpecial = false; f.auto = !x.isHuman;
-      f.stance = f.stance || 'attack'; f.lastHitBy = null; f.lastHitAt = -99; f.tgt = null; f.tgtAt = -99;
+      f.stance = f.stance || 'attack'; f.lastHitBy = null; f.lastHitAt = -99; f.tgt = null; f.tgtAt = -99; f.foe = null; f.foeAt = -99;
       fs.push(f);
     });
   });
@@ -262,8 +265,8 @@ function setupDay(m) {
   // Bündnisse, Ziele, Verrat (Bots)
   alive.forEach(x => {
     const others = alive.filter(y => y !== x && y.d !== x.ally);
-    if (!x.isHuman) x.mark = others.length ? others.reduce((a, c) => (c.points > a.points ? c : a)).d : null;
-    if (x.ally && !x.isHuman) {
+    if (!x.isHuman) x.mark = others.length && on(m, 'mark') ? others.reduce((a, c) => (c.points > a.points ? c : a)).d : null;
+    if (x.ally && !x.isHuman && on(m, 'betray')) {
       const p = m.districts.find(y => y.d === x.ally);
       if (p && p.alive && p.figs.some(f => f.state === 'aktiv' && pct(f) < 0.25) && rng() < 0.4 && !finale) {
         breakAlly(m, b, x, p, 0);
@@ -335,9 +338,12 @@ function stepDay(m, b) {
     if (!en.length) continue;
     let t;
     const mate = b.fs.find(g => g !== f && g.d === f.d && g.state === 'aktiv');
-    if (f.auto) autoStance(b, f, mate);
+    if (f.auto) { if (on(m, 'stance')) autoStance(b, f, mate); else f.stance = 'attack'; }
     // Angreifer des Partners (für Rache und Decken), wenn er noch kämpft und kürzlich getroffen hat
-    const foe = mate && mate.lastHitBy && en.includes(mate.lastHitBy) && b.t - mate.lastHitAt <= CFG.team.revengeSec ? mate.lastHitBy : null;
+    let foe = mate && mate.lastHitBy && en.includes(mate.lastHitBy) && b.t - mate.lastHitAt <= CFG.team.revengeSec ? mate.lastHitBy : null;
+    // Einmal gewählter Angreifer bleibt das Ziel, solange er im Zeitfenster ist (kein Hin und Her zwischen zwei Angreifern)
+    if (f.foe && f.foe !== foe && en.includes(f.foe) && b.t - f.foeAt <= CFG.team.revengeSec) foe = f.foe;
+    else if (foe && foe !== f.foe) { f.foe = foe; f.foeAt = b.t; }
     const inRange = en.filter(g => dist(f, g) <= f.range + 0.5);
     if (f.c.ab === 'execute' && inRange.length) t = inRange.reduce((a, c) => (pct(c) < pct(a) ? c : a));
     else if (f.c.ab === 'execute') t = nearest(f, en);
@@ -358,6 +364,11 @@ function stepDay(m, b) {
     if (r > b.radius - 0.3 && r > 0) { const mv = Math.min(r - (b.radius - 0.5), sp * dt); f.x -= f.x / r * mv; f.y -= f.y / r * mv; }
     else if (f.stance === 'cover' && mate && d > f.range && dist(f, mate) > CFG.team.coverDist) {
       const dm = dist(f, mate), mv = Math.min(dm - CFG.team.coverDist * 0.8, sp * dt); f.x += (mate.x - f.x) / dm * mv; f.y += (mate.y - f.y) / dm * mv;
+    }
+    // Deckt die Figur, geht sie dem Ziel nur so weit entgegen, wie sie beim Partner bleibt (sonst pendelt sie hin und her)
+    else if (f.stance === 'cover' && mate && d > f.range) {
+      const mv = Math.min(d - f.range * 0.9, sp * dt), nx = f.x + (t.x - f.x) / d * mv, ny = f.y + (t.y - f.y) / d * mv;
+      if (Math.hypot(mate.x - nx, mate.y - ny) <= CFG.team.coverDist) { f.x = nx; f.y = ny; }
     }
     else if (d > f.range) { const mv = Math.min(d - f.range * 0.9, sp * dt); f.x += (t.x - f.x) / d * mv; f.y += (t.y - f.y) / d * mv; const r2 = Math.hypot(f.x, f.y); if (r2 > b.radius - 0.3) { const k = (b.radius - 0.3) / r2; f.x *= k; f.y *= k; } }
     f.cd -= dt * (f.slow > 0 ? CFG.ab.slow.factor : 1);
@@ -437,8 +448,8 @@ function retreatStep(m, b, f, dt) {
 function autoTactic(m, b, f, t, en) {
   const B = CFG.tactic.bot, ab = f.c.ab, i = m.districts.find(y => y.d === f.d).figs.indexOf(f);
   // Rückzug nur, solange noch mehr als ein gegnerischer Distrikt kämpft (sonst zieht er das Ende nur hinaus)
-  if (!f.usedRetreat && pct(f) < B.retreatBelow && new Set(en.map(g => g.d)).size > 1) command(m, b, f.d, i, 'retreat');
-  if (f.usedSpecial || f.retreat > 0) return;
+  if (on(m, 'retreat') && !f.usedRetreat && pct(f) < B.retreatBelow && new Set(en.map(g => g.d)).size > 1) command(m, b, f.d, i, 'retreat');
+  if (f.usedSpecial || f.retreat > 0 || !on(m, 'special')) return;
   if (ab === 'shield') { if (pct(f) < B.shieldBelow) command(m, b, f.d, i, 'special'); }
   else if (ab === 'stun' || ab === 'trap') { if (dist(f, nearest(f, en)) <= f.range + CFG.ab.stun.reach) command(m, b, f.d, i, 'special'); }
   else if (dist(f, t) <= f.range + 0.05 && f.cd <= 0) command(m, b, f.d, i, 'special');
@@ -504,7 +515,7 @@ function botOrders(m, x, alive, noBuy) {
   // Liegt eine Waffe in der Arena, schicken Bots manchmal einen Nahkämpfer hin
   if (m.weapon && !m.weapon.holder) { const nah = act.filter(f => f.c.role === 'N'); if (nah.length && rng() < 0.5) o.rush = [x.figs.indexOf(rng.pick(nah))]; }
   if (noBuy) return o;
-  if (target && healed < cap - 1 && x.mentor > 0 && pct(target) < 0.4) { o.mentor = true; add(CFG.mentorHeal * target.maxHp); }
+  if (target && healed < cap - 1 && x.mentor > 0 && pct(target) < 0.4 && on(m, 'mentor')) { o.mentor = true; add(CFG.mentorHeal * target.maxHp); }
   return o;
 }
 /* ---------- Vorbereitung: Einkauf vor dem Kampf (ein Gegenstand pro Figur) ---------- */
@@ -641,7 +652,7 @@ function night(m, ordersBy = {}) {
   // Bündnisse für morgen: zuerst zwischen Menschen, dann Angebote von Menschen an Bots,
   // dann die zwei schwächsten Bots gegen den Führenden. Jeder Distrikt hat höchstens ein Bündnis.
   // Befehle: allyOffer = Distrikt, dem man ein Bündnis anbietet; allyAccept = Distrikt, dessen Angebot man annimmt.
-  if (alive.length >= 3) {
+  if (alive.length >= 3 && on(m, 'ally')) {
     alive.forEach(x => { x.ally = null; });
     const hum = alive.filter(x => x.isHuman && ordersBy[x.d] && x.lock === 0);
     const free = y => y && !y.ally && y.lock === 0;
@@ -701,9 +712,11 @@ function mergeOrders(m, d, parts) {
   if (typeof target !== 'number' || !x.figs[target]) target = -1;
   const o = { target, act: {}, mentor: false, mark: agree('mark'), allyOffer: agree('allyOffer') || null, allyAccept: agree('allyAccept') || null,
     giftAlly: agree('giftAlly') || 0, planBetray: agree('planBetray') === true, watch: humans.some(p => p.o.watch === true) };
+  // Ohne eigene Wahl (Bot-Platz oder Spieler, der die Aktion noch nicht kennt) wählt die Figur wie ein Bot
   parts.forEach(p => {
     const f = x.figs[p.fig]; if (!f) return;
-    if (humans.includes(p)) { const a = p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined; if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a; }
+    const a = humans.includes(p) && p.o.act && typeof p.o.act === 'object' ? p.o.act[p.fig] : undefined;
+    if (a === 'skill' || a === 'rest' || a === 'partner' || a === 'rescue') o.act[p.fig] = a;
     else o.act[p.fig] = f.state === 'aktiv' && rescuable(x) ? 'rescue' : HEAL_SKILLS[f.c.night] || target < 0 ? 'skill' : target === p.fig ? 'rest' : 'partner';
   });
   if (target >= 0 && humans.some(p => p.o.mentor)) o.mentor = true;
