@@ -31,9 +31,9 @@ export function prepView() {
   return `<section class="card night">
     <h2>${t('prep.title', { n: b.day + 1 })}</h2>
     <div class="stats"><span>${t('night.gunst', { n: own.gunst })}</span>${own.famine ? `<span class="warn">${t('prep.famine')}</span>` : ''}</div>
-    ${tip('vorbereitung', t('prep.tip', { start: C.startGunst }))}
+    ${tip('vorbereitung', t('prep.tip'), true, 'gifts')}
     <p class="hint">${t('prep.oneEach')}${part ? ' ' + t('prep.shared', { name: esc(part.name) }) : ''}</p>
     ${mine.map(figBlock).join('')}
-    <div class="row sticky"><button class="primary" data-a="shopDone">${t(p.ready ? 'night.sent' : 'prep.done')}</button></div>
+    <div class="row sticky"><button class="primary ${p.ready ? '' : 'go'}" data-a="shopDone">${t(p.ready ? 'night.sent' : 'prep.done')}</button></div>
   </section>`;
 }

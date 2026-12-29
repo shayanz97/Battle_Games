@@ -3,7 +3,8 @@ import { S, E, esc, st, me, dname } from './state.js';
 import { seen } from './progress.js';
 import { t, COLORS, phaseName, cardName, logText } from './texts.js';
 
-// Hinweis beim ersten Vorkommen: höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder
+// Hinweis beim ersten Vorkommen: höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder.
+// Ein kurzer Satz (höchstens etwa 8 Wörter); lex = Eintrag im Regel-Lexikon, den „Mehr“ öffnet.
 let tipShown = false;
 export function resetTips() { tipShown = false; }
 // Statistik: jeder Einstiegs-Schritt wird einmal als „gezeigt“ gemeldet (der Server zählt je Spieler nur einmal)
@@ -14,11 +15,11 @@ export function tut(id, done = false) {
   tutSent.add(key);
   queueMicrotask(() => S.room && S.room.send('tut', { id, done }));
 }
-export function tip(id, text, when = true) {
+export function tip(id, text, when = true, lex = null) {
   if (!when || tipShown || seen(id)) return '';
   tipShown = true;
   tut(id);
-  return `<div class="tip" data-tip="${id}"><p>${text}</p><button class="small" data-a="tip" data-id="${id}">${t('ui.ok')}</button></div>`;
+  return `<div class="tip" data-tip="${id}"><p>${text}</p><div class="tipbtns"><button class="small" data-a="tip" data-id="${id}">${t('ui.ok')}</button>${lex ? `<button class="link" data-a="lexAt" data-k="${lex}">${t('ui.more')}</button>` : ''}</div></div>`;
 }
 export const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(dname(d))}</span>`;
 // Name einer Figur aus dem Board (Kartenname in der gewählten Sprache)

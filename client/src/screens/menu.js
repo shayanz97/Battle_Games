@@ -37,6 +37,7 @@ export function lexView() {
   const C = E.CFG, g = C.gift, base = C.base;
   const items = [
     ['figs', { hpN: base.N.hp, hpF: base.F.hp }],
+    ['offer', {}],
     ['fight', { dps: C.edgeDps }],
     ['points', {}],
     ['heal', { cap: pct(C.healCap), decay: pct(C.healDecay) }],
@@ -54,5 +55,5 @@ export function lexView() {
     ['solo', {}],
   ];
   return `<header><span>${t('lex.title')}</span><button class="small" data-a="lex">${t('ui.close')}</button></header>
-    <main><section class="card lex">${items.map(([k, p]) => `<h3>${esc(t('lex.' + k, p))}</h3><p>${esc(t('lex.' + k + 'Text', p))}</p>`).join('')}</section></main>`;
+    <main><section class="card lex">${items.map(([k, p]) => `<h3 id="lex-${k}">${esc(t('lex.' + k, p))}</h3><p>${esc(t('lex.' + k + 'Text', p))}</p>`).join('')}</section></main>`;
 }

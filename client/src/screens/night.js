@@ -34,7 +34,7 @@ export function nightView() {
     // Liegt die andere Figur kritisch und wurde noch nie gerettet, kann diese Figur sie retten
     const down = x.figs.find(g => g !== f && g.state === 'kritisch' && !g.rescued);
     const save = down ? opt('rescue', actName('rescue'), actText('rescue', C, figName(down))) : '';
-    return `${down ? tip('retten', t('night.tipRescue', { name: esc(figName(down)), pct: pct(C.rescue.hp) })) : ''}<div class="opts">${save}${opt('skill', skillName, skillText)}${opt('rest', actName('rest'), actText('rest', C))}${opt('partner', actName('partner'), actText('partner', C))}</div>`;
+    return `${down ? tip('retten', t('night.tipRescue', { name: esc(figName(down)) }), true, 'rescue') : ''}<div class="opts">${save}${opt('skill', skillName, skillText)}${opt('rest', actName('rest'), actText('rest', C))}${opt('partner', actName('partner'), actText('partner', C))}</div>`;
   };
   const figBlock = (f, i, cur) => `${figLine(f)}${f.state === 'aktiv' ? `<p class="hint">${t('night.whatDoes', { name: esc(figName(f)) })}</p>${actOpts(f, i, cur)}` : `<p class="hint">${t('night.cannot', { name: esc(figName(f)), state: esc(stateName(f.state)) })}</p>`}`;
   const noneOr = list => [[null, t('night.none')], ...list];
@@ -42,8 +42,8 @@ export function nightView() {
   return `<section class="card night">
     <h2>${t('night.title', { n: b.day })}</h2>
     <div class="stats"><span>${t('night.gunst', { n: own.gunst })}</span><span>${t('night.mentor', { n: own.mentor })}</span><span>${t('night.cap', { pct: pct(own.capPct || 0) })}</span>${own.kaelte ? `<span class="warn">${t('night.kaelte')}</span>` : ''}${own.hunger ? `<span class="warn">${t('night.hunger')}</span>` : ''}</div>
-    ${tip('heilen', t('night.tipHeal', { pct: pct(own.capPct || 0) }), hurt)}
-    ${tip('kritisch', t('night.tipCritical', { pct: pct(C.exhausted) }), low)}
+    ${tip('heilen', t('night.tipHeal'), hurt, 'heal')}
+    ${tip('kritisch', t('night.tipCritical', { pct: pct(C.exhausted) }), low, 'exhausted')}
 
     ${solo ? x.figs.map((f, i) => `<div class="block"><h3>${t('night.figN', { n: i + 1 })}</h3>${figBlock(f, i, d.acts[i])}</div>`).join('')
       : `<div class="block"><h3>${t('night.myFig')}</h3>${figBlock(myFig, null, d.act)}</div>`}
@@ -54,11 +54,11 @@ export function nightView() {
       <h4>${t('night.whomHeal')}</h4>
       ${seg('target', [[-1, t('night.nobody')], ...x.figs.map((f, i) => [i, `${esc(figName(f))} ${f.state === 'aktiv' ? pct(f.hp / f.maxHp) : '(' + esc(stateName(f.state)) + ')'}`])], d.target, v => v >= 0 && x.figs[v].state !== 'aktiv')}
       ${vs(po, 'target', d.target, figLabel)}
-      ${own.mentor > 0 && can('mentor') ? `${tip('mentor', t('night.tipMentor', { n: own.mentor }))}<button class="toggle ${d.mentor ? 'on' : ''}" data-a="mentor" ${d.target < 0 ? 'disabled' : ''}>${d.mentor ? '✓ ' : ''}${t('night.mentorBtn', { pct: pct(C.mentorHeal), n: own.mentor })}</button>` : ''}
+      ${own.mentor > 0 && can('mentor') ? `${tip('mentor', t('night.tipMentor', { n: own.mentor }), true, 'mentor')}<button class="toggle ${d.mentor ? 'on' : ''}" data-a="mentor" ${d.target < 0 ? 'disabled' : ''}>${d.mentor ? '✓ ' : ''}${t('night.mentorBtn', { pct: pct(C.mentorHeal), n: own.mentor })}</button>` : ''}
       <h4>${t('night.mark')}</h4>
       ${seg('mark', noneOr(others.map(y => [y.d, esc(dname(y.d))])), d.mark)}
       ${vs(po, 'mark', d.mark, dn)}
-      ${others.length >= 2 && can('buendnis') ? `${tip('buendnis', t('night.tipAlly'))}<h4>${t('night.allyOffer')}</h4>
+      ${others.length >= 2 && can('buendnis') ? `${tip('buendnis', t('night.tipAlly'), true, 'ally')}<h4>${t('night.allyOffer')}</h4>
         ${own.lock > 0 ? `<p class="hint">${t('night.locked')}</p>` : seg('allyOffer', noneOr(others.map(y => [y.d, esc(dname(y.d))])), d.allyOffer)}
         ${allyBoth ? vs(po, 'allyOffer', d.allyOffer, dn) : ''}` : ''}
       ${can('buendnis') ? between(x, own, d, po, allyBoth, C) : ''}
@@ -75,7 +75,7 @@ export function nightView() {
         : `<p class="hint">${t('night.partnerNothing', { name: esc(part.name) })}</p>`}
     </div>`}
 
-    <div class="row sticky"><button data-a="suggest">${t('night.suggest')}</button><button class="primary" data-a="send">${t(S.sent ? 'night.sent' : 'night.done')}</button></div>
+    <div class="row sticky"><button data-a="suggest">${t('night.suggest')}</button><button class="primary ${S.sent ? '' : 'go'}" data-a="send">${t(S.sent ? 'night.sent' : 'night.done')}</button></div>
     ${S.sent ? `<p class="hint">${t('night.canChange')}</p>` : ''}
   </section>`;
 }
@@ -95,7 +95,7 @@ function between(x, own, d, po, allyBoth, C) {
   const gift = ally ? `<h4>${t('night.giftAlly', { d: esc(dname(ally)) })}</h4>
     ${seg('giftAlly', Array.from({ length: T.giftMax + 1 }, (_, n) => [n, String(n)]), d.giftAlly || 0, v => v > max)}
     ${allyBoth ? vs(po, 'giftAlly', d.giftAlly || 0, v => String(v || 0)) : ''}` : '';
-  const plan = `${tip('verratplan', t('night.tipPlan', { mul: pct(T.planned.mul - 1), sec: T.planned.sec, spont: pct(T.spont.mul - 1), watched: pct(T.watched - 1), cost: T.watchCost, pledge: T.pledge }))}
+  const plan = `${tip('verratplan', t('night.tipPlan'), true, 'ally')}
     <button class="toggle ${d.planBetray ? 'on' : ''}" data-a="planBetray">${d.planBetray ? '✓ ' : ''}${t('night.planBetray', { mul: pct(T.planned.mul - 1) })}</button>
     ${allyBoth ? vs(po, 'planBetray', !!d.planBetray, v => (v ? t('night.yes') : t('night.no'))) : ''}
     <button class="toggle ${d.watch ? 'on' : ''}" data-a="watch" ${own.gunst < T.watchCost && !d.watch ? 'disabled' : ''}>${d.watch ? '✓ ' : ''}${t('night.watch', { n: T.watchCost })}</button>`;

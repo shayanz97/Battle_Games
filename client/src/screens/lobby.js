@@ -17,7 +17,7 @@ export function lobbyView() {
     <p>${t('lobby.seats', { n: ps.length })}</p>
     ${host && can('klassisch') ? `${tip('klassisch', t('lobby.tipClassic', { mode: modeName('classic') }))}<div class="row seg">${['quick', 'classic'].map(m => `<button class="${s.mode === m ? 'on' : ''}" data-a="mode" data-mode="${m}">${modeName(m)}</button>`).join('')}</div>`
       : `<p>${t('lobby.mode', { mode: modeName(s.mode) })}${host && S.levels ? t('lobby.classicLater', { mode: modeName('classic'), n: S.levels.klassisch + 1 }) : ''}</p>`}
-    ${host ? `<button class="primary" data-a="start">${t('lobby.start')}</button>` : `<p class="hint">${t('lobby.hostStarts')}</p>`}
+    ${host ? `<button class="primary go" data-a="start">${t('lobby.start')}</button>` : `<p class="hint">${t('lobby.hostStarts')}</p>`}
     <button class="link" data-a="leave">${t('lobby.leave')}</button>
   </section>`;
 }

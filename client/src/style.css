@@ -141,3 +141,13 @@ button.opt.on small { color: inherit; }
 .version { text-align: center; opacity: .5; font-size: .8em; margin: 8px 0 0; }
 .tactic .stance { flex: 1 0 100%; }
 .tactic .stance button.on-stance { outline: 2px solid #ffd54a; }
+
+/* Einstieg: kurze Hinweise mit „Mehr“, schlanke Karten, leuchtender nächster Schritt */
+.tipbtns { display: flex; align-items: center; gap: 14px; }
+.tipbtns .link { margin: 0; width: auto; color: #cfd6e6; }
+.pstats.main { font-size: 17px; font-weight: 700; gap: 4px 16px; }
+.pbadge.rec { background: var(--acc); color: #1a1a1a; font-weight: 700; }
+button.primary.go { animation: go 1.6s ease-in-out infinite; }
+@keyframes go { 0%, 100% { box-shadow: 0 0 0 0 rgba(240, 180, 41, .55); } 50% { box-shadow: 0 0 0 7px rgba(240, 180, 41, 0); } }
+@media (prefers-reduced-motion: reduce) { button.primary.go { animation: none; outline: 2px solid #fff; } }
+.lex h3 { scroll-margin-top: 72px; }
