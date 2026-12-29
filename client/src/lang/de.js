@@ -126,7 +126,6 @@ export default {
   'fight.legend3d': 'Säule mit Schild: Nahkampf · Spitze mit Bogen: Fernkampf · weißer Ring: {mine}',
   'fight.legend2d': '● Nahkampf ▲ Fernkampf · weiß umrandet: {mine}',
   'fight.retreat': 'Rückzug', 'fight.special': 'Spezial: {name}', 'fight.rage': 'Wutschlag',
-  'fight.tipTactic': '1× pro Tag: Rückzug schützt, Spezial schlägt stark.',
   'fx.spezial': 'Spezial!', 'fx.rueckzug': 'Rückzug!', 'fx.stance_attack': 'Angriff!', 'fx.stance_cover': 'Deckt!', 'fx.stance_revenge': 'Rache!',
   'fight.stance.attack': 'Angriff', 'fight.stance.cover': 'Partner decken', 'fight.stance.revenge': 'Rache',
   'fight.tipStance': 'Wähle, wie deine Figur dem Partner hilft.',
@@ -144,7 +143,7 @@ export default {
   'prep.title': 'Vorbereitung für Tag {n}', 'prep.done': 'Fertig', 'prep.bought': 'Gekauft ✓',
   'prep.price': '{n} Gunst', 'prep.left': 'noch {n}', 'prep.soldOut': 'ausverkauft', 'prep.sponsor': 'Sponsor: halber Preis',
   'prep.famine': 'Hungersnot: heute kein Einkauf', 'prep.oneEach': '1 Gegenstand pro Figur.',
-  'prep.shared': 'Die Gunst teilst du mit {name}.', 'prep.guided': 'Dein Betreuer kauft für dich ein.',
+  'prep.shared': 'Die Gunst teilst du mit {name}.',
   'prep.tip': 'Kauf deiner Figur etwas für morgen.',
   'err.buy': 'Das geht gerade nicht (Gunst, Vorrat oder schon gekauft).',
   'night.gunst': 'Gunst <b>{n}</b>', 'night.mentor': 'Mentor <b>{n}×</b>', 'night.cap': 'Heilgrenze <b>{pct}</b>',
@@ -177,7 +176,6 @@ export default {
   'night.noGifts': 'Hunger: heute keine Geschenke.', 'night.youHave': 'Ihr habt <b>{n}</b> Gunst{sel}.', 'night.selected': ', ausgewählt: {n}',
   'night.giftBtn': '{gift} · {n} Gunst', 'night.giftFor': '{gift} für {name}',
   'night.suggest': 'Vorschlag', 'night.done': 'Fertig', 'night.sent': 'Abgeschickt ✓', 'night.canChange': 'Du kannst bis zum Ende der Nacht noch ändern.',
-  'night.guided': '{who} entscheidet heute Nacht für dich.',
   'night.coach': 'Dein Betreuer',
 
   // Morgen
@@ -187,7 +185,7 @@ export default {
 
   // Ende
   'end.wait': 'Auswertung …', 'end.won': 'Gewonnen! 🏆', 'end.over': 'Match vorbei', 'end.days': '{n} Tage',
-  'end.nextNight': 'Gut gemacht! Im nächsten Match triffst du die Nacht-Entscheidungen selbst.',
+  'end.nextNight': 'Nächstes Match: Du entscheidest Schritt für Schritt mehr selbst.',
   'end.back': 'Zurück zum Start', 'end.feedback': "Wie war's? Feedback geben",
 
   // Menü und Feedback
@@ -216,4 +214,28 @@ export default {
   'lex.chute': 'Airdrop', 'lex.chuteText': 'Ab Tag 3 kann einmal pro Match ein Airdrop eine Figur in Not retten.',
   'lex.partner': 'Partner', 'lex.partnerText': 'Zwei Spieler in einem Distrikt steuern je eine Figur. Heilziel, Ziel-Distrikt und Bündnis gelten nur, wenn beide dasselbe wählen.',
   'lex.solo': 'Allein spielen', 'lex.soloText': 'Wer allein spielt, wählt zwei Karten und steuert beide Figuren seines Distrikts.',
+
+  // Einstieg Schritt für Schritt (Jason, 29.12.)
+  'pick.titleNew': 'Wähle deine Figur',
+  'pick.titleSoloNew': 'Wähle 2 Figuren',
+  'pick.legend': '❤ Leben · ⚔ Angriff',
+  'flow.auswahl': 'Auswahl',
+  'flow.vorbereitung': 'Einkauf',
+  'flow.tag': 'Kampf',
+  'flow.bilanz': 'Punkte',
+  'flow.nacht': 'Nacht',
+  'flow.morgen': 'Morgen',
+  'flow.tip.vorbereitung': 'Vor jedem Kampf kauft dein Betreuer etwas ein.',
+  'flow.tip.nacht': 'Nachts wird geheilt. Dein Betreuer entscheidet.',
+  'flow.tip.morgen': 'Morgens fällt, wer keine Leben mehr hat.',
+  'prep.coachBuys': 'Betreuer kauft: {item}',
+  'prep.coachNothing': 'Betreuer kauft heute nichts.',
+  'night.coachAct': 'Was deine Figur nachts tut, wählt noch der Betreuer.',
+  'night.tipAct': 'Neu: Wähle, was deine Figur nachts tut.',
+  'night.tipMark': 'Neu: Wen greift ihr morgen zuerst an?',
+  'night.coachWait': '{who} wählt gleich.',
+  'night.coachHeals': '{who} heilt {name}.',
+  'night.coachNobody': '{who} heilt heute niemanden.',
+  'fight.tipRetreat': 'Neu: Rückzug schützt deine Figur, 1× pro Tag.',
+  'fight.tipSpecial': 'Neu: Spezial schlägt stark, 1× pro Tag.',
 };

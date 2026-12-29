@@ -1,6 +1,6 @@
 // Nacht: Entscheidungen des Distrikts, gegliedert in „Deine Figur“, „Gemeinsam“, „Partner“ und „Geschenke“.
 // Alle Zahlen kommen aus der Engine (E.CFG) oder vom Server (Board).
-import { S, E, esc, me, myDistrict, partnerOf, can, dname, both } from '../state.js';
+import { S, E, esc, me, myDistrict, partnerOf, can, canFor, dname, both, firstMatch } from '../state.js';
 import { tip, tut, seg, standings, figName } from '../ui.js';
 import { t, pct, nightName, actName, stateName, nightText, actText } from '../texts.js';
 
@@ -22,9 +22,9 @@ export function nightView() {
   const solo = both(), part = solo ? null : partnerOf(p);
   if (!can('nacht')) return guidedNight(b, x, part);
   const C = E.CFG, d = S.draft, myFig = x.figs[p.fig], otherFig = x.figs[1 - p.fig], others = b.districts.filter(y => y.alive && y.d !== x.d);
-  const L = S.levels || {}, partNew = part && part.level < L.nacht, allyBoth = can('buendnis') && part && part.level >= L.buendnis;
+  const partNew = part && !canFor(part.level, 'nacht'), allyBoth = can('buendnis') && part && !partNew;
   const po = partNew ? null : S.partner, same = (a, c) => (a ?? null) === (c ?? null);
-  const agreeAll = po && same(po.target, d.target) && same(po.mark, d.mark) && (!allyBoth || (same(po.allyOffer, d.allyOffer) && same(po.allyAccept, d.allyAccept)));
+  const agreeAll = po && same(po.target, d.target) && (!can('ziel') || same(po.mark, d.mark)) && (!allyBoth || (same(po.allyOffer, d.allyOffer) && same(po.allyAccept, d.allyAccept)));
   const hurt = x.figs.some(f => f.state === 'aktiv' && f.hp < f.maxHp), low = x.figs.some(f => f.state === 'kritisch' || (f.state === 'aktiv' && f.hp / f.maxHp <= C.exhausted));
   const figLabel = i => (i >= 0 ? esc(figName(x.figs[i])) : t('night.nobodyLower')), dn = v => (v ? esc(dname(v)) : t('night.noneLower'));
   // Aktionen einer Figur; im Einzelspieler je Figur (data-fig)
@@ -36,32 +36,35 @@ export function nightView() {
     const save = down ? opt('rescue', actName('rescue'), actText('rescue', C, figName(down))) : '';
     return `${down ? tip('retten', t('night.tipRescue', { name: esc(figName(down)) }), true, 'rescue') : ''}<div class="opts">${save}${opt('skill', skillName, skillText)}${opt('rest', actName('rest'), actText('rest', C))}${opt('partner', actName('partner'), actText('partner', C))}</div>`;
   };
-  const figBlock = (f, i, cur) => `${figLine(f)}${f.state === 'aktiv' ? `<p class="hint">${t('night.whatDoes', { name: esc(figName(f)) })}</p>${actOpts(f, i, cur)}` : `<p class="hint">${t('night.cannot', { name: esc(figName(f)), state: esc(stateName(f.state)) })}</p>`}`;
+  // Aktion der Figur: erst ab Nacht 2 im 2. Match selbst, vorher entscheidet der Betreuer
+  const figBlock = (f, i, cur) => `${figLine(f)}${f.state !== 'aktiv' ? `<p class="hint">${t('night.cannot', { name: esc(figName(f)), state: esc(stateName(f.state)) })}</p>`
+    : can('aktion') ? `${tip('aktion', t('night.tipAct'), true, 'heal')}<p class="hint">${t('night.whatDoes', { name: esc(figName(f)) })}</p>${actOpts(f, i, cur)}` : `<p class="coach">${t('night.coachAct')}</p>`}`;
   const noneOr = list => [[null, t('night.none')], ...list];
 
   return `<section class="card night">
     <h2>${t('night.title', { n: b.day })}</h2>
-    <div class="stats"><span>${t('night.gunst', { n: own.gunst })}</span><span>${t('night.mentor', { n: own.mentor })}</span><span>${t('night.cap', { pct: pct(own.capPct || 0) })}</span>${own.kaelte ? `<span class="warn">${t('night.kaelte')}</span>` : ''}${own.hunger ? `<span class="warn">${t('night.hunger')}</span>` : ''}</div>
+    <div class="stats"><span>${t('night.gunst', { n: own.gunst })}</span>${can('mentor') ? `<span>${t('night.mentor', { n: own.mentor })}</span>` : ''}<span>${t('night.cap', { pct: pct(own.capPct || 0) })}</span>${own.kaelte ? `<span class="warn">${t('night.kaelte')}</span>` : ''}${own.hunger ? `<span class="warn">${t('night.hunger')}</span>` : ''}</div>
     ${tip('heilen', t('night.tipHeal'), hurt, 'heal')}
     ${tip('kritisch', t('night.tipCritical', { pct: pct(C.exhausted) }), low, 'exhausted')}
 
-    ${solo ? x.figs.map((f, i) => `<div class="block"><h3>${t('night.figN', { n: i + 1 })}</h3>${figBlock(f, i, d.acts[i])}</div>`).join('')
+    ${solo && !can('aktion') ? `<div class="block">${x.figs.map(figLine).join('')}<p class="coach">${t('night.coachAct')}</p></div>`
+      : solo ? x.figs.map((f, i) => `<div class="block"><h3>${t('night.figN', { n: i + 1 })}</h3>${figBlock(f, i, d.acts[i])}</div>`).join('')
       : `<div class="block"><h3>${t('night.myFig')}</h3>${figBlock(myFig, null, d.act)}</div>`}
 
     <div class="block">
       <h3>${t(solo ? 'night.district' : 'night.together')}</h3>
-      <p class="hint">${partNew ? t('night.partnerNew', { name: esc(part.name) }) : part ? t('night.onlyIfSame', { name: esc(part.name) }) : t('night.youDecide')}</p>
+      <p class="hint">${partNew ? t('night.partnerNew', { name: esc(part.name) }) : part ? t('night.onlyIfSame', { name: esc(part.name) }) : solo ? '' : t('night.youDecide')}</p>
       <h4>${t('night.whomHeal')}</h4>
       ${seg('target', [[-1, t('night.nobody')], ...x.figs.map((f, i) => [i, `${esc(figName(f))} ${f.state === 'aktiv' ? pct(f.hp / f.maxHp) : '(' + esc(stateName(f.state)) + ')'}`])], d.target, v => v >= 0 && x.figs[v].state !== 'aktiv')}
       ${vs(po, 'target', d.target, figLabel)}
       ${own.mentor > 0 && can('mentor') ? `${tip('mentor', t('night.tipMentor', { n: own.mentor }), true, 'mentor')}<button class="toggle ${d.mentor ? 'on' : ''}" data-a="mentor" ${d.target < 0 ? 'disabled' : ''}>${d.mentor ? '✓ ' : ''}${t('night.mentorBtn', { pct: pct(C.mentorHeal), n: own.mentor })}</button>` : ''}
-      <h4>${t('night.mark')}</h4>
+      ${can('ziel') ? `${tip('ziel', t('night.tipMark'), true, 'points')}<h4>${t('night.mark')}</h4>
       ${seg('mark', noneOr(others.map(y => [y.d, esc(dname(y.d))])), d.mark)}
-      ${vs(po, 'mark', d.mark, dn)}
+      ${vs(po, 'mark', d.mark, dn)}` : ''}
       ${others.length >= 2 && can('buendnis') ? `${tip('buendnis', t('night.tipAlly'), true, 'ally')}<h4>${t('night.allyOffer')}</h4>
         ${own.lock > 0 ? `<p class="hint">${t('night.locked')}</p>` : seg('allyOffer', noneOr(others.map(y => [y.d, esc(dname(y.d))])), d.allyOffer)}
         ${allyBoth ? vs(po, 'allyOffer', d.allyOffer, dn) : ''}` : ''}
-      ${can('buendnis') ? between(x, own, d, po, allyBoth, C) : ''}
+      ${between(x, own, d, po, allyBoth, C)}
       ${S.allyOffers.length && can('buendnis') ? `<h4>${t('night.offers')}</h4>${S.allyOffers.map(o => `<button class="toggle ${d.allyAccept === o.from ? 'on' : ''}" data-a="allyAccept" data-v="${o.from}">${t('night.accept', { d: esc(dname(o.from)), name: esc(o.name) })}</button>`).join('')}` : ''}
     </div>
 
@@ -81,20 +84,31 @@ export function nightView() {
 }
 
 // Erstes Match: Nacht ohne eigene Entscheidungen
+// Noch nicht selbst entscheiden (Jason, 29.12.): man sieht die Wahl, kann aber nicht tippen. Markiert ist,
+// wen der Betreuer heilt: der erfahrene Partner (sobald er gewählt hat) oder der Bot-Vorschlag vom Server.
 export function guidedNight(b, x, part) {
-  const who = part && part.connected && part.level >= (S.levels ? S.levels.nacht : 1) ? esc(part.name) : t('night.coach');
+  const lead = part && part.connected && canFor(part.level, 'nacht');
+  const who = lead ? esc(part.name) : t('night.coach'), src = lead ? S.partner : b.own.suggest;
+  const target = src && typeof src.target === 'number' ? src.target : null;
   tut('betreuer');
+  const items = [[-1, t('night.nobody')], ...x.figs.map((f, i) => [i, `${esc(figName(f))} ${f.state === 'aktiv' ? pct(f.hp / f.maxHp) : '(' + esc(stateName(f.state)) + ')'}`])];
   return `<section class="card night"><h2>${t('night.title', { n: b.day })}</h2>
-    <p class="tip">${t('night.guided', { who })}</p>
+    ${tip('ablauf_nacht', t('flow.tip.nacht'), firstMatch())}
+    <div class="block">${x.figs.map(figLine).join('')}
+      <h4>${t('night.whomHeal')}</h4>
+      ${seg('none', items, target, () => true)}
+      <p class="coach">${target === null ? t('night.coachWait', { who }) : target >= 0 ? t('night.coachHeals', { who, name: esc(figName(x.figs[target])) }) : t('night.coachNobody', { who })}</p>
+    </div>
     ${standings()}</section>`;
 }
 
 // Zwischen den Distrikten: Gunst an den heutigen Verbündeten, Verrat für morgen planen (geheim), wachsam sein
 function between(x, own, d, po, allyBoth, C) {
   const T = C.betrayal, ally = x.ally, max = Math.min(T.giftMax, own.gunst);
-  const gift = ally ? `<h4>${t('night.giftAlly', { d: esc(dname(ally)) })}</h4>
+  const gift = ally && can('geschenk') ? `<h4>${t('night.giftAlly', { d: esc(dname(ally)) })}</h4>
     ${seg('giftAlly', Array.from({ length: T.giftMax + 1 }, (_, n) => [n, String(n)]), d.giftAlly || 0, v => v > max)}
     ${allyBoth ? vs(po, 'giftAlly', d.giftAlly || 0, v => String(v || 0)) : ''}` : '';
+  if (!can('verrat')) return gift;
   const plan = `${tip('verratplan', t('night.tipPlan'), true, 'ally')}
     <button class="toggle ${d.planBetray ? 'on' : ''}" data-a="planBetray">${d.planBetray ? '✓ ' : ''}${t('night.planBetray', { mul: pct(T.planned.mul - 1) })}</button>
     ${allyBoth ? vs(po, 'planBetray', !!d.planBetray, v => (v ? t('night.yes') : t('night.no'))) : ''}

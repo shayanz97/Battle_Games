@@ -4,9 +4,9 @@
 import { Arena } from './arena.js';
 import { createRoom, joinRoom, resume, forget, errorText } from './net.js';
 import { finished, dismiss } from './progress.js';
-import { S, esc, st, me, both, view, reset } from './state.js';
+import { S, esc, st, me, both, view, reset, firstMatch } from './state.js';
 import { t, has, setLang } from './i18n.js';
-import { tut, resetTips, logView, header, timerText, districtBar, liveHp } from './ui.js';
+import { tut, resetTips, logView, header, timerText, districtBar, liveHp, flowBar } from './ui.js';
 import { startView } from './screens/start.js';
 import { lobbyView } from './screens/lobby.js';
 import { pickView } from './screens/pick.js';
@@ -50,6 +50,7 @@ function attach(room) {
     S.board = b;
     S.log = b.resync ? b.log : S.log.concat(b.log || []);
     if (b.phase === 'bilanz') S.dayResult = b.dayResult;
+    if (b.phase === 'vorbereitung' && b.guidedBuys) S.guidedBuys = { day: b.day, buys: b.guidedBuys }; // was der Betreuer gekauft hat
     if (b.phase === 'morgen') S.morning = { fallen: b.fallen || [], chute: b.chute, allyBy: b.allyBy || {} };
     if (b.phase === 'nacht' && (!S.draft || S.draft.day !== b.day)) newDraft(b);
     if (b.phase === 'ende') { S.result = { winner: b.winner, places: b.places, days: b.days }; finished(room.roomId); }
@@ -183,7 +184,7 @@ function render() {
   if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
   app.dataset.screen = phase;
   const screen = SCREENS[phase] || startView;
-  app.innerHTML = (s ? `<div class="top">${header()}${districtBar()}</div>` : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${screen()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
+  app.innerHTML = (s ? `<div class="top">${header()}${districtBar()}${firstMatch() ? flowBar() : ''}</div>` : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${screen()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
   if (phase === 'tag') {
     const p = me();
     view.arena = makeArena();

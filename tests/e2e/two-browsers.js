@@ -68,7 +68,10 @@ async function waitHttp(url, ms = 20000) {
       // Kartenwahl: jeder nimmt eine andere Karte
       await a.waitForSelector('.pick'); await b.waitForSelector('.pick');
       const hasTip = await a.locator('[data-tip=auswahl]').count();
-      if (nr === 1 && !hasTip) throw new Error('Hinweis zur Kartenwahl fehlt im ersten Match');
+      // Erstes Match (Jason, 29.12.): kein Hinweis-Kasten, Schritt-Leiste oben; ab dem zweiten der kurze Hinweis
+      if (nr === 1 && hasTip) throw new Error('Hinweis-Kasten in der Kartenwahl im ersten Match');
+      if (nr === 2 && !hasTip) throw new Error('Hinweis zur Kartenwahl fehlt im zweiten Match');
+      if ((await a.locator('.flow li.on').count()) !== (nr === 1 ? 1 : 0)) throw new Error('Schritt-Leiste falsch');
       if (nr === 1 && await a.locator('[data-a=train]').count()) throw new Error('Training im ersten Match sichtbar');
       await shot(a, tag('auswahl'));
       if (hasTip) await a.click('[data-tip=auswahl] [data-a=tip]');
@@ -98,7 +101,12 @@ async function waitHttp(url, ms = 20000) {
         if (!seen.has(screen)) {
           seen.add(screen);
           console.log('Bildschirm:', screen);
-          if (screen === 'tag') { await sleep(1500); await shot(a, tag('kampf')); }
+          if (screen === 'tag') {
+            await sleep(1500); await shot(a, tag('kampf'));
+            const cmds = await a.locator('[data-a=cmd]').count();
+            if (nr === 1 && cmds) throw new Error('Taktik-Knöpfe im ersten Match');
+            if (nr === 2 && !cmds) throw new Error('Rückzug fehlt im zweiten Match');
+          }
           if (['bilanz', 'nacht', 'morgen'].includes(screen)) await shot(a, tag(screen));
         }
         if (screen === 'nacht') {

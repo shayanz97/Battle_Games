@@ -14,26 +14,26 @@ export function tagSide() {
     <p class="banner">${d.finale ? t('fight.finale') : ''}${esc(ev)}${d.event && d.event.target ? t('fight.hits', { chip: chip(d.event.target) }) : ''}</p>
     <p class="legend">${t(view.arena && view.arena.is3d ? 'fight.legend3d' : 'fight.legend2d', { mine })}</p>
     ${tactics(p)}
-    ${ally ? `<p>${t('fight.ally', { chip: chip(ally) })}</p>${can('buendnis') ? `<button class="danger" data-a="betray">${t(S.board && S.board.own && S.board.own.plan ? 'fight.betrayPlanned' : 'fight.betray')}</button>` : ''}` : ''}`;
+    ${ally ? `<p>${t('fight.ally', { chip: chip(ally) })}</p>${can('verrat') ? `<button class="danger" data-a="betray">${t(S.board && S.board.own && S.board.own.plan ? 'fight.betrayPlanned' : 'fight.betray')}</button>` : ''}` : ''}`;
 }
 
 // Taktik-Knöpfe: je eigene Figur einmal pro Tag Rückzug und Spezial
-// Freischalt-Leiter: Rückzug und Spezial ab Match 2, Haltungen ab Match 3
+// Freischalt-Leiter: Rückzug ab Match 2 Tag 1, Spezial ab Tag 2, Haltungen ab Match 3 (je ein kurzer Hinweis)
 function tactics(p) {
-  const d = S.day; if (!p || !d || !can('taktik')) return '';
+  const d = S.day; if (!p || !d || !can('rueckzug')) return '';
   const mine = d.figs.filter(f => f.d === p.district && (p.both || f.k === p.district + p.fig));
   if (!mine.length) return '';
-  const C = E.CFG, R = C.tactic.retreat, used = S.used || {};
+  const C = E.CFG, used = S.used || {};
   const row = f => {
     const i = +f.k.slice(-1), ab = E.CARD[f.id].ab, sp = ab ? abilityText(ab, C)[0] : t('fight.rage');
     const btn = (k, label) => `<button class="small ${used[f.k + k] ? 'on' : ''}" data-a="cmd" data-fig="${i}" data-v="${k}" ${used[f.k + k] ? 'disabled' : ''}>${label}</button>`;
     const cur = (S.stance || {})[f.k] || stanceOf(f.k);
     const st = s => `<button class="small ${cur === s ? 'on-stance' : ''}" data-a="stance" data-fig="${i}" data-v="${s}">${t('fight.stance.' + s)}</button>`;
-    return `<div class="tactic"><b>${esc(cardName(f.id, f.name))}</b> ${btn('retreat', t('fight.retreat'))} ${btn('special', t('fight.special', { name: esc(sp) }))}
+    return `<div class="tactic"><b>${esc(cardName(f.id, f.name))}</b> ${btn('retreat', t('fight.retreat'))} ${can('spezial') ? btn('special', t('fight.special', { name: esc(sp) })) : ''}
       ${can('haltung') ? `<div class="seg stance">${['attack', 'cover', 'revenge'].map(st).join('')}</div>` : ''}</div>`;
   };
   const team = can('haltung') && (p.both || !!d.figs.find(f => f.d === p.district && f.k !== p.district + p.fig));
-  return `${tip('taktik', t('fight.tipTactic'), true, 'tactic')}${tip('haltung', t('fight.tipStance'), team, 'team')}${mine.map(row).join('')}`;
+  return `${tip('rueckzug', t('fight.tipRetreat'), true, 'tactic')}${tip('spezial', t('fight.tipSpecial'), can('spezial'), 'tactic')}${tip('haltung', t('fight.tipStance'), team, 'team')}${mine.map(row).join('')}`;
 }
 
 // Haltung einer eigenen Figur laut letztem Board (Standard: Angriff)

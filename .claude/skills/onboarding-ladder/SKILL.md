@@ -7,29 +7,30 @@ description: Reihenfolge, in der neue Spieler die Systeme von Battle Games kenne
 
 Ziel: Neue Spieler sind nie überfordert. Jedes System wird erst erklärt, wenn es zum ersten Mal wichtig wird.
 
-## Reihenfolge (Entwurf, durch Playtests anpassen)
-1. **Match 1:** Karten wählen, Aufstellung, Tageskampf ansehen. Nacht automatisch (Bot-Befehle als Vorschlag).
-2. **Erste Nacht mit verletzter Figur:** Heilung und Heilgrenze.
-3. **Erste Figur unter 10 %:** 10-%-Regel, kritisch, gefallen.
-4. **Ab Match 2:** Mentor.
-5. **Ab Match 3:** Bündnisse und Verrat.
-6. **Wenn Gunst zum ersten Mal reicht:** Geschenke.
-7. **Danach:** Klassisch-Modus freischalten (vorher nur Schnell).
+## Reihenfolge (Jason, 29.12.; durch Playtests anpassen)
+Grundsatz: am Anfang fast kein Text. Jeder Schritt im Ablauf wird beim ersten Mal in einem Satz erklärt, neue Knöpfe kommen einzeln, Runde für Runde. Was der Spieler noch nicht selbst macht, macht sichtbar der Betreuer.
+1. **Match 1:** Auswahl nur mit Überschrift „Wähle 2 Figuren“ und ❤/⚔, Antippen zeigt keinen Text, „Empfohlen“ auf der Bot-Wahl. Schritt-Leiste Auswahl › Einkauf › Kampf › Punkte › Nacht › Morgen, je Schritt ein Satz. Einkauf und Nacht macht der Betreuer, man sieht seine Wahl.
+2. **Match 2:** Tag 1 Rückzug · Nacht 1 selbst heilen · ab Einkauf vor Tag 2 selbst kaufen · Tag 2 Spezial · Nacht 2 Aktion der Figur und Mentor.
+3. **Wenn es passiert:** Heilgrenze, 10-%-Regel, kritisch, Retten, Gongschlag.
+4. **Match 3:** Haltungen, Ziel-Distrikt, Bündnis.
+5. **Match 4:** Verrat, Geschenke, Training, Klassisch.
+6. **Bots** nutzen nur, was der Raum schon kennt (`m.feat` in der Engine).
 
 ## Regeln für Erklärungen
-- Höchstens ein Hinweis gleichzeitig, maximal 2 kurze Sätze.
+- Höchstens ein Hinweis gleichzeitig, ein kurzer Satz (etwa 8 Wörter). Neue Knöpfe beginnen mit „Neu:“.
 - Zeigen statt erklären: Hinweis zeigt auf das Element im Bild.
 - Jeder Hinweis lässt sich wegtippen und taucht nicht wieder auf.
 - Ein Regel-Lexikon ist jederzeit erreichbar.
 
 ## Umsetzung (Schritt 2.5)
 - Der Client merkt sich gespielte Matches und gesehene Hinweise in `localStorage` (`client/src/progress.js`, kein Login) und schickt beim Beitritt `level` = gespielte Matches.
-- Der Server legt fest, was ab welchem Level gilt: `LEVEL` in `server/arena-room.js` (Match 1: Betreuer · ab Match 2: eigene Nacht, Mentor, Training, Rückzug und Spezial · ab Match 3: Bündnisse, Verrat und Haltungen · ab Match 4: Klassisch). Er schickt die Stufen als Nachricht `levels`, der Client blendet danach ein und aus.
-- Erstes Match: Nacht-Befehle des Neulings werden ignoriert, er folgt dem Partner (oder dem Bot), und die Nacht wartet nicht auf ihn. Sind nur Neulinge im Raum, ist die Nacht kurz.
-- Wer Bündnisse noch nicht sieht, übernimmt die Bündniswahl seines Partners (sonst würde die Einigungsregel jedes Bündnis blockieren).
+- Der Server legt fest, was ab wann gilt: `LEVEL` (ab Match, 0 = erstes) und `LEVEL_DAY` (ab Tag in diesem Match) in `server/arena-room.js`, geprüft mit `has(p, k)`. Tag = Tag des Matches: Kampf n, Nacht n danach, Einkauf vor Tag n+1. Er schickt die Stufen als Nachricht `levels` (`{ ...LEVEL, day, room }`), der Client prüft mit `can(k)` in `state.js`.
+- `ROOM_WIDE` (Taktik, Haltung, Ziel, Bündnis, Verrat, Geschenke, Training) gilt für den ganzen Raum nach dem Spieler mit den wenigsten Matches (`state.level`). Bots bekommen dasselbe als `m.feat` (`feat()` im Server).
+- Wer noch nicht selbst entscheidet: Nacht-Befehle werden ignoriert, Betreuer ist der erfahrene Partner oder der Bot, und die Nacht wartet nicht auf ihn. Teil-Freigabe (z. B. heilen ja, Aktion nein): der Server entfernt, was der Spieler noch nicht kennt; die Figur wählt dann wie ein Bot (`mergeOrders`).
+- Einkauf: Für Neulinge kauft der Betreuer gleich zu Beginn der Vorbereitung (`betreuerShop`), der Client zeigt es mit `guidedBuys`.
 - Hinweise: `tip(id, text, wann, lex)` in `client/src/ui.js`; höchstens einer pro Bildschirm, wegtippbar, kommt nicht wieder. Ein Satz mit etwa 8 Wörtern; `lex` ist der Regel-Eintrag, den der Link „Mehr“ öffnet (Jason, 29.12.). Texte nennen nur Werte aus `E.CFG`.
-- Auswahl: Karten zeigen zuerst nur Name, Rolle, ❤ und ⚔; Details erst, wenn die Karte gewählt ist. Im ersten Match markiert „Empfohlen“ die Bot-Wahl (`suggest` in der Nachricht `offers`).
-- Kampf: Rückzug und Spezial ab Match 2 (`LEVEL.taktik`), Haltungen ab Match 3 (`LEVEL.haltung`); der Server ignoriert frühere Eingaben.
+- Auswahl: Karten zeigen zuerst nur Name, Rolle, ❤ und ⚔; Details ab Match 2, wenn die Karte gewählt ist. Im ersten Match markiert „Empfohlen“ die Bot-Wahl (`suggest` in der Nachricht `offers`).
+- Erstes Match: Schritt-Leiste `flowBar()` in `ui.js`, keine Karten-Details (`firstMatch()`).
 - Der nächste Knopf (Bereit, Fertig, Match starten) leuchtet (`button.primary.go`).
 - Regel-Lexikon: Knopf „?“ oben rechts und „Regeln“ auf dem Startbildschirm.
 - „Aufstellung“ ist derzeit die Kartenwahl (die Engine kennt keine Positionswahl).

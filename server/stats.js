@@ -37,9 +37,13 @@ function feedback(data) {
 }
 
 // Einstieg: Hinweis-Kennung → Schritt der Freischalt-Leiter (Skill onboarding-ladder)
+// Schritte der Freischalt-Leiter (Jason, 29.12.): 1 = erstes Match, 2 = zweites, 3 = wenn es passiert, 4 = drittes, 5 = viertes
 const TUTORIAL = {
-  auswahl: 1, tag: 1, bilanz: 1, betreuer: 1,
-  taktik: 1, haltung: 1, vorbereitung: 2, heilen: 2, kritisch: 3, retten: 3, gong: 3, mentor: 4, buendnis: 5, verratplan: 5, geschenk: 6, klassisch: 7,
+  auswahl: 1, tag: 1, bilanz: 1, betreuer: 1, ablauf_vorbereitung: 1, ablauf_nacht: 1, ablauf_morgen: 1,
+  rueckzug: 2, heilen: 2, vorbereitung: 2, spezial: 2, aktion: 2, mentor: 2, taktik: 2,
+  kritisch: 3, retten: 3, gong: 3,
+  haltung: 4, ziel: 4, buendnis: 4,
+  verratplan: 5, geschenk: 5, klassisch: 5,
 };
 const FEEDBACK_MAX = 1000;
 const FEEDBACK_PER_PLAYER = 5;

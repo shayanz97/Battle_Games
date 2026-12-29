@@ -71,6 +71,12 @@ export function districtBar() {
     <div class="dtag">${p && x.d === p.district ? t('ui.you') : x.alive ? (x.ally ? '🤝 ' + esc(dname(x.ally)) : '') : t('ui.out')}</div>
   </div>`).join('')}</div>`;
 }
+// Erstes Match (Jason, 29.12.): Leiste mit den Schritten eines Tages, der aktuelle leuchtet
+const FLOW = ['auswahl', 'vorbereitung', 'tag', 'bilanz', 'nacht', 'morgen'];
+export function flowBar() {
+  const s = st(); if (!s || !FLOW.includes(s.phase)) return '';
+  return `<ol class="flow">${FLOW.map(k => `<li class="${k === s.phase ? 'on' : ''}">${t('flow.' + k)}</li>`).join('')}</ol>`;
+}
 // Lebensbalken im Kampf aus einem Snapshot nachführen (f: je Figur [x, y, Leben, …] in der Reihenfolge von S.day.figs)
 let hpFrame = 0, hpSnap = null;
 export function liveHp(snap) {
