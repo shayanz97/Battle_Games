@@ -63,7 +63,8 @@ const ArenaState = schema({
   phase: t.string(),    // 'lobby' | 'auswahl' | 'tag' | 'bilanz' | 'nacht' | 'morgen' | 'ende'
   mode: t.string(),     // 'quick' | 'classic'
   day: t.number(),
-  deadline: t.number(), // Ende der Phase (Server-Zeit in ms), 0 = ohne Zeitlimit
+  deadline: t.number(), // Ende der Phase (Server-Zeit in ms), 0 = ohne Zeitlimit oder angehalten
+  paused: t.number(),   // Uhr steht (Allein-Spielen: Hinweis offen oder erste Runde): Restzeit in ms, sonst 0
   winner: t.string(),   // Sieger-Distrikt, sobald das Match zu Ende ist
   level: t.number(),    // Stufe des Raums für ROOM_WIDE: wenigste gespielte Matches aller Spieler (ab Matchstart)
   players: t.map(Player),
@@ -182,6 +183,19 @@ class ArenaRoom extends Room {
       p.ready = true;
       this.sendLiveNight(client.sessionId, p, o);
       this.checkReady();
+    });
+    // Allein-Spielen: Hinweis-Fenster offen ({ on: true }) oder zu, für genau diese Phase und diesen Tag
+    this.onMessage('hold', (client, msg) => {
+      const p = this.soloPlayer();
+      if (!p || this.state.players.get(client.sessionId) !== p || !msg || msg.phase !== this.state.phase || msg.day !== this.state.day) return;
+      this.held = msg.on === true;
+      if (this.held) this.pauseClock(); else this.runClock();
+    });
+    // Allein-Spielen: „Weiter“ beendet eine Phase, in der man nichts entscheidet (Punkte, Morgen, Einkauf/Nacht mit Betreuer)
+    this.onMessage('next', client => {
+      const p = this.soloPlayer(), ph = this.state.phase;
+      if (!p || this.state.players.get(client.sessionId) !== p) return;
+      if (ph === 'bilanz' || ph === 'morgen' || ((ph === 'vorbereitung' || ph === 'nacht') && !this.decides(p, ph))) this.endPhase(ph);
     });
     // Einstieg: Hinweis gezeigt ({ id }) oder weggetippt ({ id, done: true }); je Spieler und Hinweis einmal
     this.onMessage('tut', (client, msg) => {
@@ -311,7 +325,7 @@ class ArenaRoom extends Room {
     live.touch();
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
-    p.connected = false;
+    p.connected = false; this.held = false; this.untimed = false; if (this.match) this.runClock(); // niemand mehr da, der liest
     this.checkReady();
     this.event('player_drop', client.sessionId);
     const wait = this.allowReconnection(client, RECONNECT_SEC);
@@ -356,7 +370,7 @@ class ArenaRoom extends Room {
       for (const q of this.state.players.values()) if (q.partner === client.sessionId) q.partner = '';
       if (p.host) { const next = this.state.players.values().next().value; if (next) next.host = true; }
     } else {
-      p.connected = false; // Bot übernimmt; Wiedereinstieg per Name bleibt möglich
+      p.connected = false; this.held = false; this.untimed = false; if (this.match) this.runClock(); // Bot übernimmt, Wiedereinstieg per Name bleibt möglich; niemand liest mehr
       this.checkReady();
       this.event('player_leave', client.sessionId);
     }
@@ -415,15 +429,38 @@ class ArenaRoom extends Room {
     this.timer = null; this.next = next;
     this.state.phase = phase;
     this.phaseLog.push(phase);
-    this.state.deadline = ms ? Date.now() + ms : 0;
+    this.state.deadline = 0; this.state.paused = ms || 0;
     live.write();
     for (const p of this.state.players.values()) p.ready = false;
-    if (ms) this.timer = this.clock.setTimeout(() => this.endPhase(phase), ms);
+    // Allein-Spielen im ersten Match: erste Runde (bis zu den ersten Punkten) ohne Zeitdruck; die Uhr steht
+    const solo = this.soloPlayer(), day = this.match ? this.match.day : 0;
+    this.untimed = !!solo && solo.level === 0 && (day === 0 || (phase === 'bilanz' && day === 1));
+    this.held = false;
+    this.runClock();
+  }
+  // Uhr der Phase laufen lassen (mit der Restzeit) oder anhalten. Läuft nicht in der ersten Runde und nicht, solange ein Hinweis offen ist.
+  runClock() {
+    const left = this.state.paused, phase = this.state.phase;
+    if (!left || this.timer || this.untimed || this.held) return;
+    this.state.paused = 0; this.state.deadline = Date.now() + left;
+    this.timer = this.clock.setTimeout(() => this.endPhase(phase), left);
+  }
+  pauseClock() {
+    if (!this.timer) return;
+    this.timer.clear(); this.timer = null;
+    this.state.paused = Math.max(1, this.state.deadline - Date.now()); this.state.deadline = 0;
+  }
+  // Allein-Spielen (Jason, 30.12.): nur dann halten Hinweise Uhr und Kampf an; mit Freunden läuft alles weiter
+  soloPlayer() {
+    if (this.state.players.size !== 1) return null;
+    const p = [...this.state.players.values()][0];
+    return p.both && p.connected ? p : null;
   }
   endPhase(phase) {
     if (this.state.phase !== phase || !this.next) return;
     const next = this.next; this.next = null;
     if (this.timer) { this.timer.clear(); this.timer = null; }
+    this.state.paused = 0;
     next();
   }
   // Haben alle verbundenen Spieler, die in dieser Phase etwas eingeben können, abgegeben? Dann sofort weiter.
@@ -508,6 +545,7 @@ class ArenaRoom extends Room {
     this.broadcast('day', V.dayInfo(m, b));
     const sent = new WeakSet();
     this.tickTimer = this.clock.setInterval(() => {
+      if (this.held) return; // Allein-Spielen: Kampf wartet, bis der Hinweis weggetippt ist
       this.syncAuto(b);
       for (let i = 0; i < TIMING.steps && !b.done; i++) E.stepDay(m, b);
       this.broadcast('snap', V.snapshot(b, sent));
