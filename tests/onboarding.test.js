@@ -198,3 +198,58 @@ test('Bots nutzen nur, was der Raum kennt (m.feat)', async () => {
   assert.ok(Object.values(serverRoom(rooms[0]).match.feat).every(v => v === true), 'ab Match 4: alles');
   await leaveAll(rooms);
 });
+
+// Allein-Spielen (Jason, 30.12.): Hinweis-Fenster halten Uhr und Kampf an, erste Runde ohne Zeitdruck
+async function solo(level) {
+  const r = quiet(await new Client(URL).create('arena', { name: 'S', level }));
+  await wait(); r.send('start');
+  await until(() => r.state.phase === 'auswahl', 'Auswahl');
+  return r;
+}
+
+test('Allein, erstes Match: erste Runde ohne Zeitdruck, „Weiter“ statt Uhr', async () => {
+  const r = await solo(0), room = serverRoom(r);
+  assert.ok(room.state.paused > 0 && room.state.deadline === 0, 'Uhr steht in der Auswahl');
+  await wait(TIMING.auswahl + 300);
+  assert.strictEqual(room.state.phase, 'auswahl', 'Zeit abgelaufen, aber Auswahl bleibt');
+  const d = room.state.players.get(r.sessionId).district;
+  r.send('pick', { cards: room.match.offers[d].slice(0, 2), train: [false, false] });
+  await until(() => room.state.phase === 'vorbereitung', 'Vorbereitung nach „Bereit“');
+  assert.ok(room.state.paused > 0 && room.state.deadline === 0, 'Uhr steht im ersten Einkauf');
+  r.send('next');
+  await until(() => room.state.phase !== 'vorbereitung', '„Weiter“ beendet den Einkauf');
+  await until(() => room.state.phase === 'bilanz', 'Punkte', 20000);
+  await wait(TIMING.bilanz + 200);
+  assert.strictEqual(room.state.phase, 'bilanz', 'Punkte warten auf „Weiter“');
+  r.send('next');
+  await until(() => room.state.phase === 'nacht', 'Nacht');
+  assert.ok(room.state.deadline > 0, 'ab der ersten Nacht läuft die Uhr');
+  await r.leave();
+});
+
+test('Allein: offenes Hinweis-Fenster hält Uhr und Kampf an', async () => {
+  const r = await solo(5), room = serverRoom(r);
+  r.send('hold', { on: true, phase: 'auswahl', day: 0 });
+  await until(() => room.state.deadline === 0 && room.state.paused > 0, 'Uhr angehalten');
+  await wait(TIMING.auswahl + 300);
+  assert.strictEqual(room.state.phase, 'auswahl', 'Auswahl wartet auf „Verstanden“');
+  r.send('hold', { on: false, phase: 'auswahl', day: 0 });
+  await until(() => room.state.deadline > 0, 'Uhr läuft wieder');
+  await until(() => room.state.phase === 'tag', 'Kampf', 20000);
+  r.send('hold', { on: true, phase: 'tag', day: 1 });
+  await wait(150);
+  const t0 = room.battle.t;
+  await wait(400);
+  assert.strictEqual(room.battle.t, t0, 'Kampf steht still');
+  r.send('hold', { on: false, phase: 'tag', day: 1 });
+  await until(() => room.battle.t > t0, 'Kampf läuft weiter');
+  await r.leave();
+});
+
+test('Mit Freunden hält ein Hinweis-Fenster nichts an', async () => {
+  const rooms = await team([0, 5]), room = serverRoom(rooms[0]);
+  rooms[0].send('hold', { on: true, phase: 'auswahl', day: 0 });
+  await wait(150);
+  assert.ok(room.state.deadline > 0 && room.state.paused === 0, 'Uhr läuft weiter');
+  await leaveAll(rooms);
+});

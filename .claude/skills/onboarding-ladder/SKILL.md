@@ -18,6 +18,8 @@ Grundsatz: am Anfang fast kein Text. Jeder Schritt im Ablauf wird beim ersten Ma
 
 ## Regeln für Erklärungen
 - Höchstens ein Hinweis gleichzeitig, ein kurzer Satz (etwa 8 Wörter). Neue Knöpfe beginnen mit „Neu:“.
+- Jeder Hinweis ist ein Fenster in der Mitte (Hintergrund abgedunkelt) mit „Verstanden“ und dem Satz „Tippe auf Verstanden, um weiterzumachen.“ (Jason, 30.12.). Dahinter ist nichts antippbar.
+- Allein-Spielen: Solange ein Fenster offen ist, stehen Uhr und Kampf (Client meldet `hold`, Server `pauseClock`/`runClock`, Kampf-Ticks warten). Erste Runde im ersten Match (Auswahl bis Punkte) ohne Zeitdruck: Uhr sichtbar, steht still, weiter mit „Bereit“/„Weiter“ (`next`). In der ersten Nacht erklärt das Fenster `uhr` die Uhr, danach läuft sie. Mit Freunden läuft alles weiter (Jasons Wahl).
 - Zeigen statt erklären: Hinweis zeigt auf das Element im Bild.
 - Jeder Hinweis lässt sich wegtippen und taucht nicht wieder auf.
 - Ein Regel-Lexikon ist jederzeit erreichbar.

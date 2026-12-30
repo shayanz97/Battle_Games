@@ -1,7 +1,7 @@
 // Nacht: Entscheidungen des Distrikts, gegliedert in „Deine Figur“, „Gemeinsam“, „Partner“ und „Geschenke“.
 // Alle Zahlen kommen aus der Engine (E.CFG) oder vom Server (Board).
 import { S, E, esc, me, myDistrict, partnerOf, can, canFor, dname, both, firstMatch } from '../state.js';
-import { tip, tut, seg, standings, figName } from '../ui.js';
+import { tip, tut, seg, standings, figName, nextBtn } from '../ui.js';
 import { t, pct, nightName, actName, stateName, nightText, actText } from '../texts.js';
 
 const hpPct = f => Math.round(f.hp / f.maxHp * 100);
@@ -44,7 +44,7 @@ export function nightView() {
   return `<section class="card night">
     <h2>${t('night.title', { n: b.day })}</h2>
     <div class="stats"><span>${t('night.gunst', { n: own.gunst })}</span>${can('mentor') ? `<span>${t('night.mentor', { n: own.mentor })}</span>` : ''}<span>${t('night.cap', { pct: pct(own.capPct || 0) })}</span>${own.kaelte ? `<span class="warn">${t('night.kaelte')}</span>` : ''}${own.hunger ? `<span class="warn">${t('night.hunger')}</span>` : ''}</div>
-    ${tip('heilen', t('night.tipHeal'), hurt, 'heal')}
+    ${tip('uhr', t('flow.tip.uhr'))}${tip('heilen', t('night.tipHeal'), hurt, 'heal')}
     ${tip('kritisch', t('night.tipCritical', { pct: pct(C.exhausted) }), low, 'exhausted')}
 
     ${solo && !can('aktion') ? `<div class="block">${x.figs.map(figLine).join('')}<p class="coach">${t('night.coachAct')}</p></div>`
@@ -93,13 +93,13 @@ export function guidedNight(b, x, part) {
   tut('betreuer');
   const items = [[-1, t('night.nobody')], ...x.figs.map((f, i) => [i, `${esc(figName(f))} ${f.state === 'aktiv' ? pct(f.hp / f.maxHp) : '(' + esc(stateName(f.state)) + ')'}`])];
   return `<section class="card night"><h2>${t('night.title', { n: b.day })}</h2>
-    ${tip('ablauf_nacht', t('flow.tip.nacht'), firstMatch())}
+    ${tip('ablauf_nacht', t('flow.tip.nacht'), firstMatch())}${tip('uhr', t('flow.tip.uhr'))}
     <div class="block">${x.figs.map(figLine).join('')}
       <h4>${t('night.whomHeal')}</h4>
       ${seg('none', items, target, () => true)}
       <p class="coach">${target === null ? t('night.coachWait', { who }) : target >= 0 ? t('night.coachHeals', { who, name: esc(figName(x.figs[target])) }) : t('night.coachNobody', { who })}</p>
     </div>
-    ${standings()}</section>`;
+    ${standings()}${nextBtn()}</section>`;
 }
 
 // Zwischen den Distrikten: Gunst an den heutigen Verbündeten, Verrat für morgen planen (geheim), wachsam sein

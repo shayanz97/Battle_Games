@@ -1,7 +1,7 @@
 // Vorbereitung vor jedem Kampftag: pro eigener Figur ein Gegenstand. Kauf gilt sofort (wer zuerst kauft, bekommt ihn).
 // Preise, Vorrat und Sponsoren kommen vom Server (Board), Wirkungen aus der Engine (E.CFG).
 import { S, E, esc, me, myDistrict, partnerOf, can, both, firstMatch } from '../state.js';
-import { tip, tut, standings, figName } from '../ui.js';
+import { tip, tut, standings, figName, nextBtn } from '../ui.js';
 import { t, pct, giftName, giftText, stateName } from '../texts.js';
 
 const ITEMS = ['weapon', 'armor', 'smoke', 'food', 'heal'];
@@ -49,5 +49,5 @@ function guidedPrep(b, x, mine) {
   };
   return `<section class="card night"><h2>${t('prep.title', { n: b.day + 1 })}</h2>
     ${tip('ablauf_vorbereitung', t('flow.tip.vorbereitung'), firstMatch())}
-    ${mine.map(figBlock).join('')}${standings()}</section>`;
+    ${mine.map(figBlock).join('')}${standings()}${nextBtn()}</section>`;
 }
