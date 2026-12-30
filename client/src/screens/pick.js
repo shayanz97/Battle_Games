@@ -37,7 +37,7 @@ export function pickView() {
     ${firstMatch() ? '' : `<p class="hint">${t('pick.district', { chip: chip(p.district) })} · ${part ? t('pick.withPartner', { name: esc(part.name) }) : t('pick.botPartner')}</p>`}
     ${part ? `<p class="partnerline">👥 <b>${esc(part.name)}</b>: ${ppCard ? `${t(part.ready ? 'pick.partnerHas' : 'pick.partnerLooks', { card: ppName })}${pp.train ? t('pick.withTraining') : ''}` : t('pick.partnerNone')} · ${part.ready ? `<span class="ok">${t('pick.partnerReady')}</span>` : t('pick.partnerNotReady')}</p>` : ''}
     ${S.pickRejected ? `<p class="error">${t('pick.rejected')}</p>` : ''}
-    ${firstMatch() ? '' : tip('auswahl', t('pick.tip'), true, 'figs')}
+    ${tip('auswahl', t('pick.tip'), true, 'figs')}
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.pick === c.id, ppCard && ppCard.id === c.id ? part.name : null)).join('')}</div>
     ${can('training') ? `<div class="block">
       <h3>${t('pick.mentorTitle')}</h3>
@@ -57,7 +57,7 @@ function soloPickView() {
     <h2>${t(firstMatch() ? 'pick.titleSoloNew' : 'pick.titleSolo', { n: S.offers.cards.length })}</h2>${firstMatch() ? `<p class="legend big">${t('pick.legend')}</p>` : ''}
     ${firstMatch() ? '' : `<p class="hint">${t('pick.district', { chip: chip(p.district) })} · ${t('pick.solo')}</p>`}
     ${S.pickRejected ? `<p class="error">${t('pick.rejectedSolo')}</p>` : ''}
-    ${firstMatch() ? '' : tip('auswahl', t('pick.tipSolo'), true, 'figs')}
+    ${tip('auswahl', t('pick.tipSolo'), true, 'figs')}
     <div class="cards">${S.offers.cards.map(c => cardHtml(c, S.picks.includes(c.id), null, S.picks.indexOf(c.id) + 1)).join('')}</div>
     ${can('training') ? `<div class="block">
       <h3>${t('pick.mentorTitle')}</h3>

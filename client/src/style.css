@@ -161,3 +161,13 @@ p.coach::before { content: '🧭 '; }
 .legend.big { font-size: 17px; color: var(--acc); font-weight: 700; margin: -4px 0 8px; }
 .opt[disabled].on { opacity: 1; outline: 3px solid var(--acc); }
 .seg button[disabled].on { opacity: 1; }
+
+/* Hinweis als Fenster (Jason, 30.12.): Hintergrund abgedunkelt, weiter erst mit „Verstanden“ */
+.modal-bg { position: fixed; inset: 0; z-index: 50; background: rgba(8, 10, 14, .62); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.modal { max-width: 360px; width: 100%; margin: 0; padding: 18px 18px 12px; border-radius: 14px; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); font-size: 18px; }
+.modal p { margin: 0 0 14px; }
+.modal .tipbtns .primary { width: auto; flex: 1; margin-top: 0; }
+.modal-hint { font-size: 13px; color: var(--mute); margin: 10px 0 0 !important; text-align: center; }
+#timer.paused { opacity: .6; }
+#app:has([data-tip=uhr]) #timer { position: relative; z-index: 60; outline: 3px solid var(--acc); animation: go 1.6s ease-in-out infinite; }
+#app:has([data-tip=uhr]) .top, #app:has([data-tip=uhr]) header { z-index: 60; position: sticky; }

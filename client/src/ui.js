@@ -19,8 +19,14 @@ export function tip(id, text, when = true, lex = null) {
   if (!when || tipShown || seen(id)) return '';
   tipShown = true;
   tut(id);
-  return `<div class="tip" data-tip="${id}"><p>${text}</p><div class="tipbtns"><button class="small" data-a="tip" data-id="${id}">${t('ui.ok')}</button>${lex ? `<button class="link" data-a="lexAt" data-k="${lex}">${t('ui.more')}</button>` : ''}</div></div>`;
+  // Fenster in der Mitte (Jason, 30.12.): dahinter ist nichts antippbar, weiter geht es erst mit „Verstanden“.
+  // Beim Allein-Spielen hält es auch Uhr und Kampf an (main.js meldet es dem Server).
+  return `<div class="modal-bg" data-tip="${id}"><div class="modal tip" role="dialog" aria-modal="true"><p>${text}</p>
+    <div class="tipbtns"><button class="primary" data-a="tip" data-id="${id}">${t('ui.ok')}</button>${lex ? `<button class="link" data-a="lexAt" data-k="${lex}">${t('ui.more')}</button>` : ''}</div>
+    <p class="modal-hint">${t('ui.tapOk')}</p></div></div>`;
 }
+// Allein-Spielen: „Weiter“ in Phasen ohne eigene Entscheidung (sonst endet die Phase mit der Uhr)
+export const nextBtn = () => (me() && me().both ? `<div class="row sticky"><button class="primary go" data-a="next">${t('ui.next')}</button></div>` : '');
 export const chip = d => `<span class="chip" style="--c:${COLORS[d] || '#888'}">${esc(dname(d))}</span>`;
 // Name einer Figur aus dem Board (Kartenname in der gewählten Sprache)
 export const figName = f => cardName(f.id, f.name);
@@ -52,8 +58,9 @@ export function header() {
 // Restzeit der Phase als m:ss, gerechnet mit der Server-Uhr
 export function timerText() {
   const s = st();
-  if (!s || !s.deadline) return '';
-  const left = Math.max(0, Math.ceil((s.deadline - (Date.now() + S.clock)) / 1000));
+  if (!s || (!s.deadline && !s.paused)) return '';
+  // Angehalten (Allein-Spielen: Hinweis offen oder erste Runde): Restzeit steht still
+  const left = Math.max(0, Math.ceil((s.paused || s.deadline - (Date.now() + S.clock)) / 1000));
   return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
 }
 

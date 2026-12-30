@@ -57,11 +57,11 @@ function attach(room) {
     render();
   });
   room.onMessage('day', d => {
-    S.day = d; S.partner = null; S.allyOffers = []; S.used = {};
+    S.day = d; S.lastSnap = null; S.partner = null; S.allyOffers = []; S.used = {};
     const p = me(); if (view.arena) view.arena.setDay(d, p && p.district + p.fig);
     render();
   });
-  room.onMessage('snap', s => { (s.fx || []).forEach(e => { if (e.k === 'txt' && has('fx.' + e.v)) e.v = t('fx.' + e.v); }); if (view.arena) view.arena.push(s); liveHp(s); });
+  room.onMessage('snap', s => { (s.fx || []).forEach(e => { if (e.k === 'txt' && has('fx.' + e.v)) e.v = t('fx.' + e.v); }); S.lastSnap = s; if (view.arena) view.arena.push(s); liveHp(s); });
   room.onMessage('partnerOrders', o => { S.partner = o; render(); });
   room.onMessage('allyOffer', o => { if (!S.allyOffers.some(a => a.from === o.from)) S.allyOffers.push(o); render(); });
   room.onMessage('result', r => { S.result = r; finished(room.roomId); render(); });
@@ -139,6 +139,7 @@ const actions = {
   cmd: el => { const p = me(), i = +el.dataset.fig; S.used = { ...(S.used || {}), [p.district + i + el.dataset.v]: true }; S.room.send('cmd', { fig: i, k: el.dataset.v }); render(); },
   shop: el => S.room.send('buy', { i: +el.dataset.fig, k: el.dataset.v }),
   shopDone: () => S.room.send('shopDone'),
+  next: () => S.room.send('next'),
   betray: () => { if (confirm(t('confirm.betray'))) S.room.send('betray'); },
   lang: el => { setLang(el.dataset.v); render(); },
   tip: el => { dismiss(el.dataset.id); tut(el.dataset.id, true); render(); },
@@ -181,7 +182,7 @@ function render() {
   }
   if (phase !== 'tag') stopArena();
   if (S.room && !s) { app.innerHTML = `<main><p>${t('ui.connecting')}</p></main>`; app.dataset.screen = 'verbinde'; return; }
-  if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); return; }
+  if (phase === 'tag' && app.dataset.screen === 'tag') { document.getElementById('side').innerHTML = tagSide(); reportHold(); return; }
   app.dataset.screen = phase;
   const screen = SCREENS[phase] || startView;
   app.innerHTML = (s ? `<div class="top">${header()}${districtBar()}${firstMatch() ? flowBar() : ''}</div>` : '') + `<main>${S.error ? `<p class="error">${esc(S.error)}</p>` : ''}${screen()}</main>` + (s && s.phase !== 'lobby' ? logView() : '');
@@ -189,17 +190,30 @@ function render() {
     const p = me();
     view.arena = makeArena();
     if (S.day) view.arena.setDay(S.day, p && (p.both ? [p.district + 0, p.district + 1] : p.district + p.fig));
+    if (S.lastSnap && S.day) view.arena.push(S.lastSnap); // Startaufstellung, falls der Kampf noch wartet
     view.arena.start();
     resetTips(); // Seitenleiste wird neu gebaut; ihr Hinweis soll erhalten bleiben
     document.getElementById('side').innerHTML = tagSide();
   }
+  reportHold();
+}
+// Allein-Spielen: dem Server melden, ob gerade ein Hinweis-Fenster offen ist (dann hält er Uhr und Kampf an)
+let lastHold = '';
+function reportHold() {
+  const s = st(), p = me();
+  if (!S.room || !s || !p || !p.both) return;
+  const on = !!app.querySelector('[data-tip]'), key = `${s.phase}:${s.day}:${on}`;
+  if (key === lastHold) return;
+  lastHold = key;
+  S.room.send('hold', { on, phase: s.phase, day: s.day });
 }
 // Countdown oben rechts, ohne den ganzen Bildschirm neu zu zeichnen
 setInterval(() => {
   const el = document.getElementById('timer'); if (!el) return;
   el.textContent = timerText();
   const s = st(), left = s && s.deadline ? s.deadline - (Date.now() + S.clock) : Infinity;
-  el.classList.toggle('low', left < 5500);
+  el.classList.toggle('low', !!(s && !s.paused) && left < 5500);
+  el.classList.toggle('paused', !!(s && s.paused));
 }, 250);
 
 // ---------- Start ----------

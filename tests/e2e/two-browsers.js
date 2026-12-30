@@ -50,6 +50,8 @@ async function waitHttp(url, ms = 20000) {
       return p.screenshot({ path: path.join(SHOTS, n + '.png') });
     };
 
+    // Offene Hinweis-Fenster wegtippen (sie liegen über allem)
+    const closeTips = async p => { for (let k = 0; k < 5 && await p.locator('.modal-bg [data-a=tip]').count(); k++) { await p.click('.modal-bg [data-a=tip] >> nth=0').catch(() => {}); await sleep(120); } };
     // Ein Match von der Lobby bis zum Ende. nr = 1: erstes Match (Betreuer übernimmt die Nacht)
     const playMatch = async nr => {
       const tag = n => `${nr}-${n}`;
@@ -68,13 +70,13 @@ async function waitHttp(url, ms = 20000) {
       // Kartenwahl: jeder nimmt eine andere Karte
       await a.waitForSelector('.pick'); await b.waitForSelector('.pick');
       const hasTip = await a.locator('[data-tip=auswahl]').count();
-      // Erstes Match (Jason, 29.12.): kein Hinweis-Kasten, Schritt-Leiste oben; ab dem zweiten der kurze Hinweis
-      if (nr === 1 && hasTip) throw new Error('Hinweis-Kasten in der Kartenwahl im ersten Match');
-      if (nr === 2 && !hasTip) throw new Error('Hinweis zur Kartenwahl fehlt im zweiten Match');
+      // Hinweis als Fenster (Jason, 30.12.), Schritt-Leiste nur im ersten Match
+      if (nr === 1 && !hasTip) throw new Error('Hinweis-Fenster zur Kartenwahl fehlt');
+      if (nr === 1 && !(await a.locator('.modal-bg [data-a=tip]').count())) throw new Error('Hinweis ist kein Fenster');
       if ((await a.locator('.flow li.on').count()) !== (nr === 1 ? 1 : 0)) throw new Error('Schritt-Leiste falsch');
       if (nr === 1 && await a.locator('[data-a=train]').count()) throw new Error('Training im ersten Match sichtbar');
       await shot(a, tag('auswahl'));
-      if (hasTip) await a.click('[data-tip=auswahl] [data-a=tip]');
+      await closeTips(a); await closeTips(b);
       await a.click('.pick >> nth=0'); await b.click('.pick >> nth=1');
       // Antippen allein startet nichts: erst „Bereit“ schließt die Wahl ab
       await sleep(400);
@@ -109,6 +111,7 @@ async function waitHttp(url, ms = 20000) {
           }
           if (['bilanz', 'nacht', 'morgen'].includes(screen)) await shot(a, tag(screen));
         }
+        await closeTips(a); await closeTips(b);
         if (screen === 'nacht') {
           for (const p of [a, b]) {
             const btn = p.locator('[data-a=send]');
@@ -118,6 +121,7 @@ async function waitHttp(url, ms = 20000) {
         if (screen === 'ende') break;
         await sleep(300);
       }
+      await closeTips(a); await closeTips(b);
       await b.waitForSelector('main [data-a=leave]');
       if (!(await b.textContent('main')).includes('Back to start')) throw new Error('Ben sieht den Endbildschirm nicht auf Englisch');
       await shot(a, tag('ende')); await shot(b, tag('ende-ben'));

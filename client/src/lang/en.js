@@ -221,4 +221,7 @@ export default {
   'night.coachNobody': '{who} heals nobody tonight.',
   'fight.tipRetreat': 'New: retreat protects your figure, once a day.',
   'fight.tipSpecial': 'New: special hits hard, once a day.',
+  'ui.tapOk': 'Tap “Got it” to continue.',
+  'ui.next': 'Continue',
+  'flow.tip.uhr': 'From now on the clock at the top runs. At 0 the game moves on.',
 };

@@ -238,4 +238,7 @@ export default {
   'night.coachNobody': '{who} heilt heute niemanden.',
   'fight.tipRetreat': 'Neu: Rückzug schützt deine Figur, 1× pro Tag.',
   'fight.tipSpecial': 'Neu: Spezial schlägt stark, 1× pro Tag.',
+  'ui.tapOk': 'Tippe auf „Verstanden“, um weiterzumachen.',
+  'ui.next': 'Weiter',
+  'flow.tip.uhr': 'Ab jetzt läuft die Uhr oben. Bei 0 geht es automatisch weiter.',
 };

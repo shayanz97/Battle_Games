@@ -1,6 +1,6 @@
 // Morgen: Gongschlag, Airdrop
 import { S, esc, firstMatch } from '../state.js';
-import { tip, chip, standings } from '../ui.js';
+import { tip, chip, standings, nextBtn } from '../ui.js';
 import { t, cardName } from '../texts.js';
 
 export function morningView() {
@@ -10,5 +10,5 @@ export function morningView() {
     ${m.fallen.length ? m.fallen.map(f => `<p class="gong">${t('morning.gong', { name: esc(cardName(figId(f.k), f.name)), chip: chip(f.d) })}</p>`).join('') : `<p>${t('morning.nobody')}</p>`}
     ${tip('ablauf_morgen', t('flow.tip.morgen'), firstMatch(), 'exhausted')}${tip('gong', t('morning.tipGong'), m.fallen.length > 0, 'out')}
     ${m.chute ? `<p>${t('morning.chute', { chip: chip(m.chute.d) })}</p>` : ''}
-    ${standings()}</section>`;
+    ${standings()}${nextBtn()}</section>`;
 }

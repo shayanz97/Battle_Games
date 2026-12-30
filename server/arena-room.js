@@ -544,6 +544,7 @@ class ArenaRoom extends Room {
     this.sendBoards();
     this.broadcast('day', V.dayInfo(m, b));
     const sent = new WeakSet();
+    this.broadcast('snap', V.snapshot(b, sent)); // Startaufstellung sofort zeigen (auch wenn der Kampf noch auf „Verstanden“ wartet)
     this.tickTimer = this.clock.setInterval(() => {
       if (this.held) return; // Allein-Spielen: Kampf wartet, bis der Hinweis weggetippt ist
       this.syncAuto(b);
